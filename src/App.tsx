@@ -294,7 +294,7 @@ function App() {
     //   #/casa/plantas/nueva                 → añadir planta
     //   #/casa/plantas/<id>                  → ficha de la planta
     //   #/casa/plantas/<id>/editar           → editar planta
-    //   #/casa/plantas/<id>/cuidados/nuevo   → añadir cuidado
+    //   #/casa/plantas/<id>/cuidados/nuevo   → añadir cuidado (…/nuevo/<tipo>/<días>: ya rellenado, desde el libro)
     //   #/cuidados/<id>/editar               → editar cuidado
     //   #/planes                             → generador de planes y calendario
   //   #/planes/nuevo · #/planes/importar · #/planes/<id>/editar · #/planes/categorias
@@ -388,7 +388,7 @@ function App() {
       return <PantallaEditarPlanta key={partes[2]} id={partes[2]} {...comun} />
     }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] && partes[3] === 'cuidados' && partes[4] === 'nuevo') {
-      return <PantallaNuevoCuidado key={partes[2]} plantaId={partes[2]} {...comun} />
+      return <PantallaNuevoCuidado key={partes.join('/')} plantaId={partes[2]} tipo={partes[5]} dias={partes[6]} {...comun} />
     }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] && !partes[3]) {
       return <PantallaFichaPlanta key={partes[2]} id={partes[2]} miUserId={yo.userId} />

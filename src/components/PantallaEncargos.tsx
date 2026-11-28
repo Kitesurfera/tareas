@@ -5,6 +5,7 @@ import { cuandoToca, diasHasta, hoyComoTexto } from '../lib/fechas'
 import { volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoCategoria } from '../lib/tipos'
+import { buscarEnElLibro, consejosDeAhora, textoRiego, estacionDe, infoEstacion } from '../lib/libroBotanico'
 import { diaMes } from '../lib/viajes'
 import { avisoError, botonPrincipal, campo } from './estilos'
 import { TarjetaAvisos } from './TarjetaAvisos'
@@ -235,6 +236,7 @@ export function PantallaEncargos({ encargos, errorEnlace, recargar, soloEncargos
                         )}
                       </p>
                       {p.notas && <p className="mt-1 whitespace-pre-line text-sm text-stone-700">{p.notas}</p>}
+                      <ComoCuidarla tipo={p.tipo} nombre={p.nombre} ubicacion={p.ubicacion} />
                     </div>
                   ))}
                 </div>
@@ -277,5 +279,31 @@ export function PantallaEncargos({ encargos, errorEnlace, recargar, soloEncargos
         </div>
       )}
     </main>
+  )
+}
+
+// 📖 Para quien ayuda: lo básico del libro de las plantas (si la conoce la
+// app), para regarla bien en esta estación.
+function ComoCuidarla({ tipo, nombre, ubicacion }: { tipo: string | null; nombre: string; ubicacion: string | null }) {
+  const especie = buscarEnElLibro(tipo, nombre)
+  if (!especie) return null
+  const hoy = hoyComoTexto()
+  const estacion = infoEstacion(estacionDe(hoy))
+  const avisos = (() => {
+    const { estacion: deEstacion, sitio } = consejosDeAhora(especie, hoy, ubicacion)
+    return [...deEstacion, ...sitio].filter((c) => c.aviso)
+  })()
+  return (
+    <div className="mt-2 rounded-lg bg-white/70 p-2 text-sm text-stone-700">
+      <p>
+        📖 {estacion.dibujo} En {estacion.texto.toLowerCase()}, riego {textoRiego(especie.riego[estacion.valor])}, más o menos (mira antes la tierra).
+      </p>
+      {especie.comoRegar && <p className="mt-1">💧 {especie.comoRegar}</p>}
+      {avisos.map((c) => (
+        <p key={c.texto} className="mt-1 text-amber-900">
+          {c.dibujo} {c.texto}
+        </p>
+      ))}
+    </div>
   )
 }
