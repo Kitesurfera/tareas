@@ -4,7 +4,8 @@ import { normalizar } from '../lib/importarPlanes'
 import { borrarPlanes, infoCategoria, proximaVez, ultimaVez, type DatosPlanes, type Plan } from '../lib/planes'
 import { ir } from '../lib/ruta'
 import { avisoError, botonSecundario, campo } from './estilos'
-import { TituloSeccion, Vacio } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable, Vacio } from './Piezas'
 import { AccionesPlan, BotonFavorito, DatosDelPlan, NotasConEnlaces } from './PiezasPlanes'
 
 type Props = { datos: DatosPlanes; onCambio: () => void }
@@ -78,14 +79,24 @@ export function ListaPlanes({ datos, onCambio }: Props) {
     dejarDeElegir()
   }
 
+  usePublicarResumen('planes-lista', datos.planes.length)
+  const favoritos = datos.planes.filter((p) => p.favorito).length
+
   return (
-    <section className="tarjeta flex flex-col gap-4">
-      <TituloSeccion
-        dibujo="📚"
-        titulo="Vuestros planes"
-        subtitulo={eligiendo ? 'Elegid los que queréis borrar' : 'Tocad uno para programarlo'}
-        color="planes"
-        derecha={
+    <Desplegable
+      id="planes-lista"
+      dibujo="📚"
+      titulo="Vuestros planes"
+      resumen={
+        eligiendo
+          ? 'Elegid los que queréis borrar'
+          : datos.planes.length === 0
+            ? 'Tocad uno para programarlo'
+            : `${datos.planes.length} ${datos.planes.length === 1 ? 'plan' : 'planes'}${favoritos > 0 ? ` · ⭐ ${favoritos}` : ''} · tocad uno para programarlo`
+      }
+      color="planes"
+      accionSoloAbierto
+      accion={
           datos.planes.length > 0 && (
             <button
               type="button"
@@ -98,8 +109,9 @@ export function ListaPlanes({ datos, onCambio }: Props) {
               {eligiendo ? 'Cancelar' : '☑️ Elegir'}
             </button>
           )
-        }
-      />
+      }
+    >
+      <div className="mt-4 flex flex-col gap-4">
 
       {datos.planes.length > 6 && (
         <input
@@ -207,7 +219,8 @@ export function ListaPlanes({ datos, onCambio }: Props) {
           </button>
         </div>
       )}
-    </section>
+      </div>
+    </Desplegable>
   )
 }
 

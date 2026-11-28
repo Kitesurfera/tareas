@@ -27,7 +27,8 @@ import { diaMes } from '../lib/viajes'
 import { avisoError, estiloChip } from './estilos'
 import { FilaPrevista } from './FilaPrevista'
 import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
-import { Etiqueta, TituloSeccion } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable, Etiqueta } from './Piezas'
 
 const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
@@ -183,15 +184,29 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
   const hayPlanes = cosas.some((c) => c.es === 'plan')
   const hayFechas = cosas.some((c) => c.es === 'fecha')
   const error = errorCarga ?? acciones.error
+  // De un vistazo (con la tarjeta cerrada): lo de hoy.
+  const deHoy = enLaVista ? delDia(hoy).filter((c) => c.es !== 'tarea' || !c.o.prevista) : []
+  usePublicarResumen('inicio-calendario', datos && miembros && enLaVista ? deHoy.length : undefined, atrasadas > 0)
+  const resumen = !datos
+    ? 'Quién hace qué, cada día'
+    : [
+        deHoy.length === 0 ? 'Hoy, nada' : `Hoy: ${deHoy.slice(0, 2).map((c) => c.titulo).join(', ')}${deHoy.length > 2 ? ` y ${deHoy.length - 2} más` : ''}`,
+        atrasadas > 0 && `⚠️ ${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
 
   return (
-    <section className="tarjeta flex flex-col gap-3" aria-label="Calendario">
-      <TituloSeccion
-        dibujo="🗓️"
-        titulo="Calendario"
-        subtitulo={<span className="hidden md:inline">Quién hace qué, cada día</span>}
-        color="inicio"
-        derecha={
+    <Desplegable
+      id="inicio-calendario"
+      etiqueta="Calendario"
+      dibujo="🗓️"
+      titulo="Calendario"
+      resumen={resumen}
+      resumenAbierto={null}
+      color="inicio"
+      accionSoloAbierto
+      accion={
           <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-full bg-stone-200 p-1 md:gap-1" role="group" aria-label="Vista">
             {(
               [
@@ -212,9 +227,9 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
               </button>
             ))}
           </div>
-        }
-      />
-
+      }
+    >
+      <div className="mt-3 flex flex-col gap-3">
       {/* Filtros: en el móvil, una fila que se desliza de lado. */}
       <div
         className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] md:flex-wrap md:overflow-visible"
@@ -469,6 +484,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
       <button type="button" onClick={() => ir('/semana')} className="self-start text-sm font-semibold text-marca">
         📆 La semana con todo el detalle (planes, cobros y viajes) ›
       </button>
-    </section>
+      </div>
+    </Desplegable>
   )
 }

@@ -9,7 +9,10 @@ import { useNombres } from '../lib/useNombres'
 import { avisoError, botonPrincipal } from './estilos'
 import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
 import { CabeceraPestana } from './CabeceraPestana'
-import { Vacio } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { BarraAtajos, Desplegable, Vacio } from './Piezas'
+import type { Nombres } from '../lib/useNombres'
+import type { useAccionesTarea as UsarAcciones } from '../lib/useAccionesTarea'
 import { TarjetaRegalos } from './TarjetaRegalos'
 import { TarjetaPlantillas } from './PantallaPlantillas'
 
@@ -28,6 +31,13 @@ function grupoDe(tarea: Tarea): string {
   return 'Más adelante'
 }
 const ORDEN_GRUPOS = ['Atrasadas', 'Próximos 7 días', 'Más adelante', 'Sin fecha']
+// Cómo se ve cada grupo (y su atajo de arriba).
+const GRUPOS: Record<string, { id: string; dibujo: string; atajo: string }> = {
+  Atrasadas: { id: 'tareas-atrasadas', dibujo: '⚠️', atajo: 'Atrasadas' },
+  'Próximos 7 días': { id: 'tareas-semana', dibujo: '📅', atajo: 'Esta semana' },
+  'Más adelante': { id: 'tareas-adelante', dibujo: '🗓️', atajo: 'Más adelante' },
+  'Sin fecha': { id: 'tareas-sin-fecha', dibujo: '📭', atajo: 'Sin fecha' },
+}
 
 // Lista de tareas del hogar.
 export function PantallaTareas({ miUserId }: Props) {
@@ -89,8 +99,9 @@ export function PantallaTareas({ miUserId }: Props) {
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-4xl lg:px-10 lg:py-10">
       <CabeceraPestana color="tareas" titulo="Tareas" subtitulo="Todo lo que hay que recordar, sin que se quede en una sola cabeza." dibujo="📝" />
 
-      {/* En el ordenador, Regalos y Plantillas una al lado de otra. */}
-      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
+      {/* Regalos y Plantillas, una al lado de otra (en el móvil, como dos
+          baldosas; si hay preparativos en marcha, una debajo de otra). */}
+      <div className="grid grid-cols-2 gap-3 has-[[data-ancha]]:grid-cols-1 md:grid-cols-1 lg:grid-cols-2 lg:items-start lg:gap-4 lg:has-[[data-ancha]]:grid-cols-2">
         <TarjetaRegalos />
         <TarjetaPlantillas />
       </div>
@@ -137,6 +148,13 @@ export function PantallaTareas({ miUserId }: Props) {
         </div>
       </div>
 
+      {pestana === 'pendientes' && (
+        <BarraAtajos
+          etiqueta="Ir a un grupo de tareas"
+          atajos={ORDEN_GRUPOS.map((g) => ({ id: GRUPOS[g].id, dibujo: GRUPOS[g].dibujo, texto: GRUPOS[g].atajo, soloSiHay: true }))}
+        />
+      )}
+
       <AvisoRecienHecha acciones={acciones} />
 
       {error && <p role="alert" className={avisoError}>{error}</p>}
@@ -159,14 +177,7 @@ export function PantallaTareas({ miUserId }: Props) {
         ORDEN_GRUPOS.map((grupo) => {
           const delGrupo = lista.filter((t) => grupoDe(t) === grupo)
           if (delGrupo.length === 0) return null
-          return (
-            <section key={grupo} className="tarjeta px-5 py-2">
-              <h2 className={`pt-2 text-sm font-semibold ${grupo === 'Atrasadas' ? 'text-red-700' : 'text-stone-500'}`}>
-                {grupo}
-              </h2>
-              <ListaTareas tareas={delGrupo} acciones={acciones} nombres={nombres} />
-            </section>
-          )
+          return <GrupoDeTareas key={grupo} grupo={grupo} tareas={delGrupo} acciones={acciones} nombres={nombres} />
         })}
 
       {lista && lista.length > 0 && pestana === 'hechas' && (
@@ -175,5 +186,35 @@ export function PantallaTareas({ miUserId }: Props) {
         </section>
       )}
     </main>
+  )
+}
+
+// Un grupo de pendientes («Atrasadas», «Próximos 7 días»…) que se pliega,
+// con cuántas hay y cuántas son tuyas.
+function GrupoDeTareas({
+  grupo,
+  tareas,
+  acciones,
+  nombres,
+}: {
+  grupo: string
+  tareas: Tarea[]
+  acciones: ReturnType<typeof UsarAcciones>
+  nombres: Nombres
+}) {
+  const info = GRUPOS[grupo]
+  const tuyas = tareas.filter((t) => nombres.esMia(t.responsable_id, t.fecha_limite)).length
+  usePublicarResumen(info.id, tareas.length, grupo === 'Atrasadas')
+  return (
+    <Desplegable
+      id={info.id}
+      dibujo={info.dibujo}
+      titulo={<span className={grupo === 'Atrasadas' ? 'text-red-700' : ''}>{grupo}</span>}
+      resumen={`${tareas.length} ${tareas.length === 1 ? 'tarea' : 'tareas'}${tuyas > 0 ? ` · ${tuyas === tareas.length ? (tareas.length === 1 ? 'es tuya' : 'todas tuyas') : `${tuyas} ${tuyas === 1 ? 'es tuya' : 'son tuyas'}`}` : ''}`}
+      color="tareas"
+      className="py-4"
+    >
+      <ListaTareas tareas={tareas} acciones={acciones} nombres={nombres} />
+    </Desplegable>
   )
 }

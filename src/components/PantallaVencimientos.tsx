@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { mensajeDeError } from '../lib/errores'
 import {
   cuandoToca,
@@ -17,16 +17,18 @@ import { useMiembros } from '../lib/useMiembros'
 import { useNombres } from '../lib/useNombres'
 import { avisoError, botonSecundario } from './estilos'
 import { CabeceraPestana } from './CabeceraPestana'
-import { TituloSeccion } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { BarraAtajos, Desplegable } from './Piezas'
 import { SeccionDocumentos } from './SeccionDocumentos'
 
 type Props = {
   miUserId: string
 }
 
-const SECCIONES: { tipo: TipoVencimiento; titulo: string; dibujo: string; vacio: string; boton: string }[] = [
+const SECCIONES: { tipo: TipoVencimiento; id: string; titulo: string; dibujo: string; vacio: string; boton: string }[] = [
   {
     tipo: 'seguro',
+    id: 'venc-seguros',
     titulo: 'Seguros',
     dibujo: '🛡️',
     vacio: 'Coche, casa, salud, mascota… Apunta cuándo vence cada póliza.',
@@ -34,6 +36,7 @@ const SECCIONES: { tipo: TipoVencimiento; titulo: string; dibujo: string; vacio:
   },
   {
     tipo: 'suscripcion',
+    id: 'venc-suscripciones',
     titulo: 'Suscripciones',
     dibujo: '🔁',
     vacio: 'Plataformas, gimnasio, apps, pruebas gratis que se acaban…',
@@ -93,6 +96,14 @@ export function PantallaVencimientos({ miUserId }: Props) {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
       <CabeceraPestana color="vencimientos" titulo="Vencimientos" subtitulo="Seguros, suscripciones y documentos, sin sustos." dibujo="📅" />
+      <BarraAtajos
+        etiqueta="Ir a una sección de Vencimientos"
+        atajos={[
+          { id: 'venc-seguros', dibujo: '🛡️', texto: 'Seguros' },
+          { id: 'venc-suscripciones', dibujo: '🔁', texto: 'Suscripciones' },
+          { id: 'venc-documentos', dibujo: '📂', texto: 'Documentos' },
+        ]}
+      />
 
       {(suscripcionesAlMes > 0 || segurosAlAnio > 0) && (
         <section className="flex gap-3">
@@ -122,9 +133,8 @@ export function PantallaVencimientos({ miUserId }: Props) {
           SECCIONES.map((seccion) => {
             const delTipo = conProxima.filter((v) => v.tipo === seccion.tipo)
             return (
-              <section key={seccion.tipo} className="tarjeta">
-                <TituloSeccion dibujo={seccion.dibujo} titulo={seccion.titulo} color="vencimientos" />
-                {delTipo.length === 0 && <p className="mt-1 text-sm text-stone-500">{seccion.vacio}</p>}
+              <SeccionVencimientos key={seccion.tipo} seccion={seccion} delTipo={delTipo}>
+                {delTipo.length === 0 && <p className="mt-3 text-sm text-stone-500">{seccion.vacio}</p>}
                 <ul className="mt-2 divide-y divide-stone-100">
                   {delTipo.map((v) => {
                     const dias = diasHasta(v.proxima)
@@ -186,7 +196,7 @@ export function PantallaVencimientos({ miUserId }: Props) {
                 >
                   {seccion.boton}
                 </button>
-              </section>
+              </SeccionVencimientos>
             )
           })}
       </div>
@@ -198,5 +208,35 @@ export function PantallaVencimientos({ miUserId }: Props) {
         fecha pasa a la siguiente renovación.
       </p>
     </main>
+  )
+}
+
+// Seguros o suscripciones, que se pliegan: cerrada, enseña la siguiente
+// renovación y cuánto cuesta.
+function SeccionVencimientos({
+  seccion,
+  delTipo,
+  children,
+}: {
+  seccion: (typeof SECCIONES)[number]
+  delTipo: (Vencimiento & { proxima: string })[]
+  children: ReactNode
+}) {
+  const siguiente = delTipo[0]
+  const pronto = delTipo.some((v) => diasHasta(v.proxima) <= 7)
+  usePublicarResumen(seccion.id, delTipo.length, pronto)
+  const total = delTipo.reduce((suma, v) => suma + alMes(v), 0)
+  const resumen = siguiente
+    ? [
+        `${siguiente.nombre}: ${cuandoToca(siguiente.proxima).toLowerCase()}`,
+        total > 0 && (seccion.tipo === 'seguro' ? `${euros(total * 12)} al año` : `${euros(total)} al mes`),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Aún no hay ninguno'
+  return (
+    <Desplegable id={seccion.id} dibujo={seccion.dibujo} titulo={seccion.titulo} resumen={resumen} color="vencimientos">
+      {children}
+    </Desplegable>
   )
 }

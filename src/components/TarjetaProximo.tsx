@@ -8,7 +8,8 @@ import { useAccionesTarea } from '../lib/useAccionesTarea'
 import { useNombres } from '../lib/useNombres'
 import { avisoError } from './estilos'
 import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
-import { Etiqueta, TituloSeccion, Vacio } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable, Etiqueta, Vacio } from './Piezas'
 import { BotonHoyNoPuedo } from './HoyNoPuedo'
 
 type Props = {
@@ -62,10 +63,28 @@ export function TarjetaProximo({ miUserId }: Props) {
   // Cuenta también lo que cubres de quien está de viaje.
   const tuyas = proximas.filter((t) => nombres.esMia(t.responsable_id, t.fecha_limite)).length
   const error = errorCarga ?? acciones.error
+  usePublicarResumen('inicio-proximo', pendientes ? proximas.length : undefined, atrasadas > 0)
 
   return (
-    <section className="tarjeta">
-      <TituloSeccion dibujo="⏰" titulo="Próximo" subtitulo={`Los próximos ${DIAS} días`} color="inicio" derecha={<BotonHoyNoPuedo miUserId={miUserId} />} />
+    <Desplegable
+      id="inicio-proximo"
+      dibujo="⏰"
+      titulo="Próximo"
+      color="inicio"
+      accion={<BotonHoyNoPuedo miUserId={miUserId} />}
+      resumen={
+        proximas.length === 0
+          ? `Los próximos ${DIAS} días`
+          : [
+              `${proximas.length} ${proximas.length === 1 ? 'cosa' : 'cosas'}`,
+              `${tuyas} ${tuyas === 1 ? 'tuya' : 'tuyas'}`,
+              atrasadas > 0 && `⚠️ ${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+      }
+      resumenAbierto={`Los próximos ${DIAS} días`}
+    >
       {proximas.length > 0 && (
         <p className="mt-3 flex flex-wrap gap-1.5">
           <Etiqueta className="bg-inicio text-inicio-tinta">
@@ -125,6 +144,6 @@ export function TarjetaProximo({ miUserId }: Props) {
           + Nueva tarea
         </button>
       </div>
-    </section>
+    </Desplegable>
   )
 }

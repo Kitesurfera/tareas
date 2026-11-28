@@ -13,7 +13,8 @@ import {
 import { usePlantillas, type Preparativo } from '../lib/plantillas'
 import { ir } from '../lib/ruta'
 import { avisoError, campoBase } from './estilos'
-import { TituloSeccion } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable } from './Piezas'
 
 // Los preparativos de cada plan del calendario (📋 plantillas), para las filas.
 // null = falta el SQL de las plantillas (entonces no se ofrece «📋 Preparar»).
@@ -50,11 +51,23 @@ export function CalendarioPlanes({ datos, onCambio }: Props) {
     .filter((e) => !e.hecho && e.fecha >= hoy)
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
     .slice(0, 6)
+  const siguiente = proximos[0]
+  usePublicarResumen('planes-calendario', datos.agenda.filter((e) => !e.hecho && e.fecha >= hoy).length)
 
   return (
     <PreparativosDelCalendario.Provider value={plantillas.error ? null : (plantillas.datos?.preparativos ?? [])}>
-      <section className="tarjeta flex flex-col gap-4">
-        <TituloSeccion dibujo="📅" titulo="Calendario" subtitulo="Los planes que tenéis y los que hicisteis" color="planes" />
+      <Desplegable
+        id="planes-calendario"
+        dibujo="📅"
+        titulo="Calendario"
+        resumen={
+          siguiente
+            ? `Lo siguiente: ${planDe(siguiente)?.nombre ?? 'un plan'}, ${cuandoToca(siguiente.fecha).toLowerCase()}`
+            : 'Nada en el calendario todavía'
+        }
+        color="planes"
+      >
+        <div className="mt-4 flex flex-col gap-4">
 
         <div className="flex items-center justify-between">
           <button
@@ -158,7 +171,8 @@ export function CalendarioPlanes({ datos, onCambio }: Props) {
             )}
           </div>
         )}
-      </section>
+        </div>
+      </Desplegable>
     </PreparativosDelCalendario.Provider>
   )
 }

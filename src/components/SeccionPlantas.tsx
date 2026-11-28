@@ -6,6 +6,7 @@ import { conocerPlanta, estacionDe, infoEstacion, riegoSugerido, textoRiego } fr
 import { ir } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoCuidado, nombreDeCuidado, type Cuidado, type Planta, type Tarea } from '../lib/tipos'
+import { usePublicarResumen } from '../lib/resumenes'
 import { useMascotasDelHogar } from '../lib/useMascotasDelHogar'
 import type { Nombres } from '../lib/useNombres'
 import { ConfirmarHecho } from './ConfirmarHecho'
@@ -122,6 +123,8 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
   const estacion = infoEstacion(estacionDe(hoy))
   const conAjuste = (filas ?? []).filter((f) => f.ajuste)
   const atrasadas = (filas ?? []).filter((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) <= 0).length
+  const algunaPasada = (filas ?? []).some((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) < 0)
+  usePublicarResumen('casa-plantas', filas ? atrasadas : undefined, algunaPasada)
   const resumen =
     filas === null
       ? 'Riego, abono, trasplantes…'

@@ -11,7 +11,7 @@ import { avisoError, botonCabecera, botonPrincipal } from './estilos'
 import { GeneradorPlanes } from './GeneradorPlanes'
 import { ListaPlanes } from './ListaPlanes'
 import { TarjetaParaVer } from './TarjetaParaVer'
-import { TituloSeccion } from './Piezas'
+import { BarraAtajos, TituloSeccion } from './Piezas'
 import { PreguntaPreparativos } from './PreguntaPreparativos'
 
 // Pestaña «Planes»: el generador al azar, vuestra lista de planes por
@@ -36,6 +36,16 @@ export function PantallaPlanes({ hogarId }: { hogarId: string }) {
             </button>
           </div>
         }
+      />
+
+      <BarraAtajos
+        etiqueta="Ir a una sección de Planes"
+        atajos={[
+          { id: 'planes-azar', dibujo: '🎲', texto: '¿Qué hacemos?' },
+          { id: 'planes-ver', dibujo: '🍿', texto: 'Para ver' },
+          { id: 'planes-calendario', dibujo: '📅', texto: 'Calendario' },
+          { id: 'planes-lista', dibujo: '📚', texto: 'Vuestros planes' },
+        ]}
       />
 
       {error && <p role="alert" className={avisoError}>{error}</p>}

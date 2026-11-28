@@ -43,7 +43,7 @@ export function GeneradorPlanes({ datos, onCambio }: Props) {
 
   if (datos.planes.length === 0) {
     return (
-      <section className="tarjeta flex flex-col gap-3 ring-2 ring-planes">
+      <section id="seccion-planes-azar" className="tarjeta flex scroll-mt-4 flex-col gap-3 ring-2 ring-planes">
         <TituloSeccion dibujo="🎲" titulo="¿Qué hacemos?" subtitulo="Un plan al azar de los vuestros" color="planes" />
         <p className="text-sm text-stone-600">
           Apuntad los planes que os apetecen (una ruta, una peli, ese restaurante…) y aquí os saldrá uno al azar
@@ -60,7 +60,7 @@ export function GeneradorPlanes({ datos, onCambio }: Props) {
   const proxima = plan ? proximaVez(plan.id, datos.agenda) : null
 
   return (
-    <section className="tarjeta flex flex-col gap-4 ring-2 ring-planes">
+    <section id="seccion-planes-azar" className="tarjeta flex scroll-mt-4 flex-col gap-4 ring-2 ring-planes">
       <TituloSeccion dibujo="🎲" titulo="¿Qué hacemos?" subtitulo="Un plan al azar de los vuestros" color="planes" />
 
       <button

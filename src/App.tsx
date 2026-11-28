@@ -23,6 +23,7 @@ import { FormularioViaje, PantallaViajes } from './components/PantallaViajes'
 import { TarjetaViaje } from './components/TarjetaViaje'
 import { Marco } from './components/BarraPestanas'
 import { CabeceraPestana } from './components/CabeceraPestana'
+import { BarraAtajos } from './components/Piezas'
 import { PantallaVencimientos } from './components/PantallaVencimientos'
 import {
   PantallaEditarVencimiento,
@@ -501,6 +502,19 @@ function App() {
               <span aria-hidden="true">⚙️</span>
             </button>
           }
+        />
+
+        {/* Botones para ir directa a cada tarjeta (con su número). */}
+        <BarraAtajos
+          etiqueta="Ir a una tarjeta del inicio"
+          atajos={[
+            { id: 'inicio-calendario', dibujo: '🗓️', texto: 'Hoy' },
+            { id: 'inicio-proximo', dibujo: '⏰', texto: 'Próximo' },
+            { id: 'inicio-planes', dibujo: '🎉', texto: 'Planes', soloSiHay: true },
+            { id: 'inicio-ayuda', dibujo: '🔑', texto: 'Quién os ayuda', soloSiHay: true },
+            { id: 'inicio-equipo', dibujo: '💚', texto: 'En equipo' },
+            { id: 'inicio-mascotas', dibujo: '🐾', texto: 'Mascotas' },
+          ]}
         />
 
         {/* El calendario, lo primero (en el ordenador, a todo el ancho). */}
