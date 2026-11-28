@@ -282,8 +282,8 @@ export function PantallaEncargos({ encargos, errorEnlace, recargar, soloEncargos
   )
 }
 
-// 📖 Para quien ayuda: lo básico del libro de las plantas (si la conoce la
-// app), para regarla bien en esta estación.
+// 🌿 Para quien ayuda: cómo regarla bien en esta estación (si la app sabe
+// cuidar esa planta).
 function ComoCuidarla({ tipo, nombre, ubicacion }: { tipo: string | null; nombre: string; ubicacion: string | null }) {
   const especie = buscarEnElLibro(tipo, nombre)
   if (!especie) return null
@@ -296,7 +296,7 @@ function ComoCuidarla({ tipo, nombre, ubicacion }: { tipo: string | null; nombre
   return (
     <div className="mt-2 rounded-lg bg-white/70 p-2 text-sm text-stone-700">
       <p>
-        📖 {estacion.dibujo} En {estacion.texto.toLowerCase()}, riego {textoRiego(especie.riego[estacion.valor])}, más o menos (mira antes la tierra).
+        🌿 {estacion.dibujo} En {estacion.texto.toLowerCase()}, riego {textoRiego(especie.riego[estacion.valor])}, más o menos (mira antes la tierra).
       </p>
       {especie.comoRegar && <p className="mt-1">💧 {especie.comoRegar}</p>}
       {avisos.map((c) => (

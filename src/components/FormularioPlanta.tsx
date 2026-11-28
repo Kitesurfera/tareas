@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { mensajeDeError } from '../lib/errores'
 import { hoyComoTexto } from '../lib/fechas'
 import { borrarFoto, enlacesDeFotos, prepararFoto, subirFoto } from '../lib/fotos'
-import { buscarEnElLibro, estacionDe, infoEstacion, leerFichaGuardada, NOMBRES_DEL_LIBRO, normalizar, textoRiego } from '../lib/libroBotanico'
+import { buscarEnElLibro, estacionDe, infoEstacion, leerFichaGuardada, normalizar, textoRiego } from '../lib/libroBotanico'
 import { FRECUENCIAS_CUIDADO } from '../lib/plantas'
 import { reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
@@ -275,22 +275,15 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
             onChange={(e) => setTipo(e.target.value)}
             placeholder="Ficus, potos, cactus…"
             maxLength={60}
-            list="plantas-del-libro"
-            autoComplete="off"
           />
-          <datalist id="plantas-del-libro">
-            {NOMBRES_DEL_LIBRO.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
           {especie ? (
             <span className="rounded-xl bg-plantas px-3 py-2 text-sm text-plantas-tinta">
-              📖 En el libro: <strong>{especie.comun}</strong> <em className="font-serif">({especie.cientifico})</em>. Su ficha os dirá cómo cuidarla en cada estación.
+              🌿 Sabemos cómo cuidarla: <strong>{especie.comun}</strong> <em className="font-serif">({especie.cientifico})</em>. Su ficha os dirá qué necesita en cada estación.
             </span>
           ) : (
             (tipo.trim() || nombre.trim()) && (
               <span className="text-xs text-stone-500">
-                No está en el libro de la app: en su ficha podréis buscar sus cuidados con la IA.
+                Aún no la conocemos: en su ficha podréis buscar sus cuidados con la IA.
               </span>
             )
           )}
@@ -355,7 +348,7 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
                   <ElegirFrecuencia key={riegoDelLibro ?? 0} opciones={opcionesRiego} frecuencia={frecuencia} onCambio={setFrecuencia} />
                   {especie && riegoDelLibro && (
                     <span className="text-xs text-stone-500">
-                      📖 En {estacion.texto.toLowerCase()}, {especie.comun.toLowerCase()}: {textoRiego(riegoDelLibro)}, más o menos. Al cambiar
+                      🌿 En {estacion.texto.toLowerCase()}, {especie.comun.toLowerCase()}: {textoRiego(riegoDelLibro)}, más o menos. Al cambiar
                       de estación, su ficha os avisará.
                     </span>
                   )}

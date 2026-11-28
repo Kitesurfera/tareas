@@ -7,12 +7,11 @@ import { ir } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoCuidado, nombreDeCuidado, type Cuidado, type Planta, type Tarea } from '../lib/tipos'
 import { usePublicarResumen } from '../lib/resumenes'
-import { useMascotasDelHogar } from '../lib/useMascotasDelHogar'
 import type { Nombres } from '../lib/useNombres'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoPlanta } from './FotoPlanta'
-import { Desplegable, Etiqueta, Vacio } from './Piezas'
+import { Desplegable, Vacio } from './Piezas'
 
 type Fila = {
   planta: Planta
@@ -20,7 +19,6 @@ type Fila = {
   proximo?: { cuidado: Cuidado; tarea: Tarea }
   // Si el libro dice que en esta estación el riego debería ser otro.
   ajuste?: { cuidado: Cuidado; dias: number }
-  toxica: boolean
 }
 
 function colorDeFecha(fecha: string): string {
@@ -30,11 +28,8 @@ function colorDeFecha(fecha: string): string {
   return 'text-stone-600'
 }
 
-const ES_ANIMAL_DE_RIESGO = /perr|gat|conej|cobay|hur[oó]n|h[aá]mster|loro|p[aá]jaro|ave/i
-
 // En la pestaña Casa: las plantas (con su foto), qué les toca antes y «Hecho».
 export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
-  const mascotas = useMascotasDelHogar()
   const [filas, setFilas] = useState<Fila[] | null>(null)
   const [fotos, setFotos] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -71,7 +66,6 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
           planta,
           proximo: tarea && cuidado ? { tarea, cuidado } : undefined,
           ajuste: riego && dias ? { cuidado: riego, dias } : undefined,
-          toxica: conocida?.ficha.mascotas === 'toxica' || conocida?.ficha.mascotas === 'muy_toxica',
         }
       })
       // Primero las que necesitan algo antes.
@@ -119,7 +113,6 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
     setRecarga((n) => n + 1)
   }
 
-  const animales = (mascotas ?? []).filter((m) => ES_ANIMAL_DE_RIESGO.test(m.especie))
   const estacion = infoEstacion(estacionDe(hoy))
   const conAjuste = (filas ?? []).filter((f) => f.ajuste)
   const atrasadas = (filas ?? []).filter((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) <= 0).length
@@ -191,7 +184,7 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
 
       {filas && filas.length > 0 && (
         <ul className="mt-2 divide-y divide-stone-100">
-          {filas.map(({ planta, proximo, toxica }) => {
+          {filas.map(({ planta, proximo }) => {
             const abierto = proximo && marcando === proximo.tarea.id
             const info = proximo && infoCuidado(proximo.cuidado.tipo)
             const encargada =
@@ -220,9 +213,6 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
                       ) : (
                         <span className="block text-sm text-stone-500">Sin cuidados apuntados</span>
                       )}
-                      {toxica && animales.length > 0 && (
-                        <Etiqueta className="mt-1 bg-red-50 text-red-800">⚠️ Tóxica para {animales.map((a) => a.nombre).join(' y ')}</Etiqueta>
-                      )}
                     </span>
                   </button>
                   {proximo && !abierto && (
@@ -248,9 +238,16 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
         </ul>
       )}
 
-      <button type="button" onClick={() => ir('/casa/plantas/nueva')} className={`mt-4 ${botonSecundario}`}>
-        + Añadir planta
-      </button>
+      <div className={`mt-4 grid gap-2 ${filas && filas.length > 0 ? 'grid-cols-2' : ''}`}>
+        {filas && filas.length > 0 && (
+          <button type="button" onClick={() => ir('/casa/plantas/libro')} className={botonSecundario}>
+            📖 Nuestro libro
+          </button>
+        )}
+        <button type="button" onClick={() => ir('/casa/plantas/nueva')} className={botonSecundario}>
+          + Añadir planta
+        </button>
+      </div>
     </Desplegable>
   )
 }

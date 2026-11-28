@@ -5,7 +5,6 @@ import { enlacesDeFotos } from '../lib/fotos'
 import {
   consejosDeAhora,
   conocerPlanta,
-  DIBUJO_MASCOTAS,
   enLosMeses,
   ESTACIONES,
   estacionDe,
@@ -17,7 +16,6 @@ import {
   TEXTO_HUMEDAD,
   TEXTO_LUZ,
   textoAbono,
-  textoMascotas,
   textoMinima,
   textoRiego,
   type Conocimiento,
@@ -27,8 +25,7 @@ import {
 import { buscarFichaConIA } from '../lib/plantas'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
-import { infoCuidado, nombreDeCuidado, type Cuidado, type Mascota, type Planta, type Tarea } from '../lib/tipos'
-import { useMascotasDelHogar } from '../lib/useMascotasDelHogar'
+import { infoCuidado, nombreDeCuidado, type Cuidado, type Planta, type Tarea } from '../lib/tipos'
 import { useNombres } from '../lib/useNombres'
 import { usePaginaDePlanta } from '../lib/wikipedia'
 import { ConfirmarHecho } from './ConfirmarHecho'
@@ -53,13 +50,10 @@ function colorDeFecha(fecha: string): string {
   return 'text-stone-600'
 }
 
-const ES_ANIMAL_DE_RIESGO = /perr|gat|conej|cobay|hur[oó]n|h[aá]mster|loro|p[aá]jaro|ave/i
-
 // #/casa/plantas/<id>: la ficha de una planta como la página de un libro de
 // botánica (su foto, cómo se cuida y qué toca ahora) y sus cuidados.
 export function PantallaFichaPlanta({ id, miUserId }: Props) {
   const nombres = useNombres(miUserId)
-  const mascotas = useMascotasDelHogar()
   const [datos, setDatos] = useState<Datos | null>(null)
   const [foto, setFoto] = useState<string | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
@@ -125,7 +119,6 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
   const planta = datos?.planta
   const conocida = planta ? conocerPlanta(planta) : null
   const hoy = hoyComoTexto()
-  const animales = (mascotas ?? []).filter((m) => ES_ANIMAL_DE_RIESGO.test(m.especie))
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
@@ -144,9 +137,9 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
           {/* En el móvil van en este orden (order-…); en el ordenador, cada
               columna en el suyo (lg:order-none). */}
           <div className="contents lg:flex lg:flex-col lg:gap-5">
-            <Lamina planta={planta} foto={foto} conocida={conocida} animales={animales} />
+            <Lamina planta={planta} foto={foto} conocida={conocida} />
             {conocida ? (
-              <FichaDelLibro planta={planta} conocida={conocida} hoy={hoy} animales={animales} onOtraVez={() => setRecarga((n) => n + 1)} />
+              <FichaDelLibro planta={planta} conocida={conocida} hoy={hoy} onOtraVez={() => setRecarga((n) => n + 1)} />
             ) : (
               <BuscarConIA planta={planta} onEncontrada={() => setRecarga((n) => n + 1)} />
             )}
@@ -279,17 +272,14 @@ function Lamina({
   planta,
   foto,
   conocida,
-  animales,
 }: {
   planta: Planta
   foto?: string
   conocida: Conocimiento
-  animales: Pick<Mascota, 'nombre' | 'especie'>[]
 }) {
   const wiki = usePaginaDePlanta(planta)
   const ficha = conocida?.ficha
   const estacion = infoEstacion(estacionDe(hoyComoTexto()))
-  const toxica = ficha && (ficha.mascotas === 'toxica' || ficha.mascotas === 'muy_toxica')
   return (
     <header className="order-1 rounded-3xl bg-[#fffdf7] p-4 lg:order-none shadow-[0_1px_2px_rgb(60_40_20/0.04),0_10px_24px_-14px_rgb(60_40_20/0.22)] ring-1 ring-[#e9dfc9]">
       <div className="rounded-2xl ring-1 ring-[#efe6d2] ring-offset-4 ring-offset-[#fffdf7]">
@@ -312,17 +302,14 @@ function Lamina({
           {[ficha && ficha.comun !== planta.nombre ? ficha.comun : !ficha ? planta.tipo : null, ficha?.familia].filter(Boolean).join(' · ')}
         </p>
         {ficha?.origen && <p className="text-sm text-stone-500">🌍 {ficha.origen}</p>}
+        <button type="button" onClick={() => ir(`/casa/plantas/libro/${planta.id}`)} className="mt-2 text-sm font-semibold text-plantas-tinta">
+          📖 Verla en vuestro libro
+        </button>
         <div className="mt-3 flex flex-wrap justify-center gap-1.5">
           {planta.ubicacion && <Etiqueta className="bg-stone-100 text-stone-700">📍 {planta.ubicacion}</Etiqueta>}
           <Etiqueta className="bg-plantas text-plantas-tinta">
             {estacion.dibujo} {estacion.texto}
           </Etiqueta>
-          {ficha && animales.length > 0 && toxica && (
-            <Etiqueta className="bg-red-100 text-red-800">{DIBUJO_MASCOTAS[ficha.mascotas]} Tóxica para {animales.map((a) => a.nombre).join(' y ')}</Etiqueta>
-          )}
-          {ficha && animales.length > 0 && ficha.mascotas === 'segura' && (
-            <Etiqueta className="bg-marca-suave text-marca">🐾 Segura para {animales.map((a) => a.nombre).join(' y ')}</Etiqueta>
-          )}
         </div>
       </div>
     </header>
@@ -393,7 +380,7 @@ function SugerenciasDelLibro({
   if (filas.length === 0) return null
   return (
     <section className="tarjeta order-2 bg-linear-to-b from-plantas/60 to-white lg:order-none">
-      <TituloSeccion dibujo="💡" titulo="El libro os propone" subtitulo={`Según la estación (${estacion.texto.toLowerCase()})`} color="plantas" />
+      <TituloSeccion dibujo="💡" titulo="Os proponemos" subtitulo={`Para esta estación (${estacion.texto.toLowerCase()})`} color="plantas" />
       <ul className="mt-3 flex flex-col gap-4 text-stone-700">{filas}</ul>
     </section>
   )
@@ -484,13 +471,11 @@ function FichaDelLibro({
   planta,
   conocida,
   hoy,
-  animales,
   onOtraVez,
 }: {
   planta: Planta
   conocida: NonNullable<Conocimiento>
   hoy: string
-  animales: Pick<Mascota, 'nombre' | 'especie'>[]
   onOtraVez: () => void
 }) {
   const { ficha, deLaIA } = conocida
@@ -514,7 +499,7 @@ function FichaDelLibro({
       id="planta-ficha"
       dibujo="📖"
       titulo="Su ficha"
-      resumen={deLaIA ? '✨ La ha escrito la IA' : `Del libro de la app: ${ficha.comun}`}
+      resumen={deLaIA ? `${ficha.comun} · ✨ la ha buscado la IA` : `${ficha.comun} · cómo cuidarla`}
       color="plantas"
       className="order-5 lg:order-none"
     >
@@ -541,15 +526,6 @@ function FichaDelLibro({
         <Dato dibujo="🌱" titulo="Abono">{textoAbono(ficha.abono)}</Dato>
         <Dato dibujo="🌡️" titulo="Temperatura">{textoMinima(ficha.minima)}</Dato>
         <Dato dibujo="💦" titulo="Humedad">{TEXTO_HUMEDAD[ficha.humedad]}</Dato>
-        <Dato dibujo="🐾" titulo="Mascotas">
-          <p className={ficha.mascotas === 'toxica' || ficha.mascotas === 'muy_toxica' ? 'font-medium text-red-800' : ''}>
-            {DIBUJO_MASCOTAS[ficha.mascotas]} {textoMascotas(ficha, deLaIA)}
-          </p>
-          {ficha.notaMascotas && <p className="mt-1">{ficha.notaMascotas}</p>}
-          {animales.length > 0 && (ficha.mascotas === 'toxica' || ficha.mascotas === 'muy_toxica') && (
-            <p className="mt-1">Si {animales.length === 1 ? animales[0].nombre : 'alguna de vuestras mascotas'} la muerde y se encuentra mal, llamad a la veterinaria.</p>
-          )}
-        </Dato>
         {ficha.trasplante && <Dato dibujo="🪴" titulo="Trasplante">{ficha.trasplante}</Dato>}
         {ficha.poda && <Dato dibujo="✂️" titulo="Poda">{ficha.poda}</Dato>}
         <Dato dibujo="⭐" titulo="El truco">{ficha.consejo}</Dato>
@@ -571,7 +547,7 @@ function FichaDelLibro({
       )}
       {!deLaIA && (
         <p className="mt-3 text-xs text-stone-500">
-          Los días de riego son orientativos: la regla de oro es tocar la tierra. Lo de las mascotas sigue las listas de la ASPCA.
+          Los días de riego son orientativos: la regla de oro es tocar la tierra.
         </p>
       )}
     </Desplegable>
@@ -660,10 +636,10 @@ function BuscarConIA({ planta, onEncontrada }: { planta: Planta; onEncontrada: (
 
   return (
     <section className="tarjeta order-4 lg:order-none">
-      <TituloSeccion dibujo="📖" titulo="Aún no está en el libro" subtitulo={`No conocemos «${texto}»`} color="plantas" />
+      <TituloSeccion dibujo="🌿" titulo="¿Cómo se cuida?" subtitulo={`Aún no conocemos «${texto}»`} color="plantas" />
       <p className="mt-3 text-sm text-stone-600">
-        La IA puede buscar cómo se cuida: su luz, el riego en cada estación, el abono, el frío que aguanta y si es tóxica para las
-        mascotas. Se guarda en la planta para las dos. Solo se le manda «{texto}».
+        La IA puede buscar cómo se cuida: su luz, el riego en cada estación, el abono y el frío que aguanta. Se guarda en la
+        planta para las dos. Solo se le manda «{texto}».
       </p>
       {!planta.tipo && (
         <p className="mt-2 text-sm text-stone-600">

@@ -2,20 +2,19 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import type { Mascota } from './tipos'
 
-// Nombre, id y especie de las mascotas del hogar (para listas y selectores,
-// y para avisar de las plantas tóxicas).
+// Nombre e id de las mascotas del hogar (para listas y selectores).
 export function useMascotasDelHogar() {
-  const [mascotas, setMascotas] = useState<Pick<Mascota, 'id' | 'nombre' | 'especie'>[] | null>(null)
+  const [mascotas, setMascotas] = useState<Pick<Mascota, 'id' | 'nombre'>[] | null>(null)
 
   useEffect(() => {
     if (!supabase) return
     let vigente = true
     supabase
       .from('mascotas')
-      .select('id, nombre, especie')
+      .select('id, nombre')
       .order('creado_en')
       .then(({ data }) => {
-        if (vigente) setMascotas((data ?? []) as Pick<Mascota, 'id' | 'nombre' | 'especie'>[])
+        if (vigente) setMascotas((data ?? []) as Pick<Mascota, 'id' | 'nombre'>[])
       })
     return () => {
       vigente = false

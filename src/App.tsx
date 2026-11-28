@@ -34,6 +34,7 @@ import { PantallaEditarRutina, PantallaNuevaRutina } from './components/Formular
 import { PantallaEditarPlanta, PantallaNuevaPlanta } from './components/FormularioPlanta'
 import { PantallaEditarCuidado, PantallaNuevoCuidado } from './components/FormularioCuidado'
 import { PantallaFichaPlanta } from './components/PantallaFichaPlanta'
+import { PantallaLibroPlantas } from './components/PantallaLibroPlantas'
 import { PantallaTareas } from './components/PantallaTareas'
 import { PantallaEditarTarea, PantallaNuevaTarea } from './components/FormularioTarea'
 import { PantallaAccesos, FormularioAcceso } from './components/PantallaAccesos'
@@ -293,6 +294,7 @@ function App() {
     //   #/casa/rutinas/nueva                 → nueva rutina
     //   #/casa/rutinas/<id>/editar           → editar rutina
     //   #/casa/plantas/nueva                 → añadir planta
+    //   #/casa/plantas/libro(/<id>)          → «📖 Nuestro libro de plantas» (índice o su página)
     //   #/casa/plantas/<id>                  → ficha de la planta
     //   #/casa/plantas/<id>/editar           → editar planta
     //   #/casa/plantas/<id>/cuidados/nuevo   → añadir cuidado (…/nuevo/<tipo>/<días>: ya rellenado, desde el libro)
@@ -384,6 +386,9 @@ function App() {
     }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] === 'nueva') {
       return <PantallaNuevaPlanta {...comun} />
+    }
+    if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] === 'libro') {
+      return <PantallaLibroPlantas id={partes[3]} />
     }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] && partes[3] === 'editar') {
       return <PantallaEditarPlanta key={partes[2]} id={partes[2]} {...comun} />
