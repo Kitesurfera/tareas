@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase'
 import type { ArticuloCompra } from '../lib/tipos'
 import type { Nombres } from '../lib/useNombres'
 import { avisoError, campoBase } from './estilos'
-import { TituloSeccion } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable } from './Piezas'
 
 type Props = {
   hogarId: string
@@ -150,22 +151,34 @@ export function ListaCompra({ hogarId, nombres }: Props) {
     )
   }
 
+  usePublicarResumen('casa-compra', articulos ? porComprar.length : undefined)
+  const resumen =
+    articulos === null
+      ? 'Lo que apuntes lo ve todo el hogar al momento'
+      : porComprar.length === 0
+        ? 'No falta nada 🎉'
+        : `${porComprar.length} por comprar: ${porComprar
+            .slice(0, 3)
+            .map((a) => a.nombre)
+            .join(', ')}${porComprar.length > 3 ? '…' : ''}`
+
   return (
-    <section className="tarjeta">
-      <TituloSeccion
-        dibujo="🛒"
-        titulo="Lista de la compra"
-        subtitulo="Lo que apuntes lo ve todo el hogar al momento"
-        color="vencimientos"
-        derecha={
-          enDirecto && (
-            <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-marca" title="Los cambios del resto del hogar aparecen al momento">
-              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-marca" />
-              En directo
-            </span>
-          )
-        }
-      />
+    <Desplegable
+      id="casa-compra"
+      dibujo="🛒"
+      titulo="Lista de la compra"
+      resumen={resumen}
+      color="vencimientos"
+      accionSoloAbierto
+      accion={
+        enDirecto && (
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-marca" title="Los cambios del resto del hogar aparecen al momento">
+            <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-marca" />
+            En directo
+          </span>
+        )
+      }
+    >
 
       <form onSubmit={anadir} className="mt-3 flex gap-2">
         <input
@@ -214,6 +227,6 @@ export function ListaCompra({ hogarId, nombres }: Props) {
           </button>
         </>
       )}
-    </section>
+    </Desplegable>
   )
 }

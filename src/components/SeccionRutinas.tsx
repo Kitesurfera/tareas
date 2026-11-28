@@ -7,7 +7,8 @@ import type { Rutina, Tarea } from '../lib/tipos'
 import type { Nombres } from '../lib/useNombres'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonSecundario } from './estilos'
-import { TituloSeccion, Vacio } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable, Vacio } from './Piezas'
 
 type Fila = {
   rutina: Rutina
@@ -83,9 +84,24 @@ export function SeccionRutinas({ nombres }: { nombres: Nombres }) {
     setRecarga((n) => n + 1)
   }
 
+  // De un vistazo: cuántas tocan hoy (o ya han pasado) y la siguiente.
+  const paraHoy = (filas ?? []).filter((f) => f.pendiente?.fecha_limite && diasHasta(f.pendiente.fecha_limite) <= 0)
+  const atrasadas = paraHoy.some((f) => diasHasta(f.pendiente!.fecha_limite!) < 0)
+  const siguiente = (filas ?? []).find((f) => f.pendiente?.fecha_limite)
+  usePublicarResumen('casa-rutinas', filas ? paraHoy.length : undefined, atrasadas)
+  const resumen =
+    filas === null
+      ? 'Lo que hay que hacer cada cierto tiempo'
+      : filas.length === 0
+        ? 'Aún no hay ninguna'
+        : paraHoy.length > 0
+          ? `${atrasadas ? '⚠️' : '📌'} ${paraHoy.length === 1 ? `${paraHoy[0].rutina.nombre}: ${cuandoToca(paraHoy[0].pendiente!.fecha_limite!).toLowerCase()}` : `${paraHoy.length} para hoy`} · ${filas.length} en total`
+          : siguiente
+            ? `${filas.length} ${filas.length === 1 ? 'rutina' : 'rutinas'} · Lo siguiente: ${siguiente.rutina.nombre}, ${cuandoToca(siguiente.pendiente!.fecha_limite!).toLowerCase()}`
+            : `${filas.length} ${filas.length === 1 ? 'rutina' : 'rutinas'}`
+
   return (
-    <section className="tarjeta">
-      <TituloSeccion dibujo="🔄" titulo="Rutinas" subtitulo="Lo que hay que hacer cada cierto tiempo" color="casa" />
+    <Desplegable id="casa-rutinas" dibujo="🔄" titulo="Rutinas" resumen={resumen} color="casa">
 
       {filas === null && !error && <p className="mt-3 text-sm text-stone-400">Cargando…</p>}
       {filas?.length === 0 && (
@@ -155,6 +171,6 @@ export function SeccionRutinas({ nombres }: { nombres: Nombres }) {
       <button type="button" onClick={() => ir('/casa/rutinas/nueva')} className={`mt-4 ${botonSecundario}`}>
         + Añadir rutina
       </button>
-    </section>
+    </Desplegable>
   )
 }

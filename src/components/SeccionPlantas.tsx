@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from '../lib/errores'
-import { cuandoToca, diasHasta } from '../lib/fechas'
+import { cuandoToca, diasHasta, hoyComoTexto } from '../lib/fechas'
+import { enlacesDeFotos } from '../lib/fotos'
+import { conocerPlanta, estacionDe, infoEstacion, riegoSugerido, textoRiego } from '../lib/libroBotanico'
 import { ir } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoCuidado, nombreDeCuidado, type Cuidado, type Planta, type Tarea } from '../lib/tipos'
+import { usePublicarResumen } from '../lib/resumenes'
 import type { Nombres } from '../lib/useNombres'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonSecundario } from './estilos'
-import { TituloSeccion, Vacio } from './Piezas'
+import { FotoPlanta } from './FotoPlanta'
+import { Desplegable, Vacio } from './Piezas'
 
 type Fila = {
   planta: Planta
   // El cuidado que toca antes, con su tarea pendiente.
   proximo?: { cuidado: Cuidado; tarea: Tarea }
+  // Si el libro dice que en esta estación el riego debería ser otro.
+  ajuste?: { cuidado: Cuidado; dias: number }
 }
 
 function colorDeFecha(fecha: string): string {
@@ -22,13 +28,17 @@ function colorDeFecha(fecha: string): string {
   return 'text-stone-600'
 }
 
-// En la pestaña Casa: las plantas, qué les toca antes y «Hecho».
+// En la pestaña Casa: las plantas (con su foto), qué les toca antes y «Hecho».
 export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
   const [filas, setFilas] = useState<Fila[] | null>(null)
+  const [fotos, setFotos] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [recarga, setRecarga] = useState(0)
   const [marcando, setMarcando] = useState<string | null>(null) // id de la tarea
   const [enviando, setEnviando] = useState(false)
+  const [verAjustes, setVerAjustes] = useState(false)
+  const [mensaje, setMensaje] = useState<string | null>(null)
+  const hoy = hoyComoTexto()
 
   useEffect(() => {
     if (!supabase) return
@@ -37,7 +47,7 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
       supabase.from('plantas').select('*').order('nombre'),
       supabase.from('cuidados').select('*'),
       supabase.from('tareas').select('*').not('cuidado_id', 'is', null).eq('completada', false),
-    ]).then(([plantas, cuidados, tareas]) => {
+    ]).then(async ([plantas, cuidados, tareas]) => {
       if (!vigente) return
       const fallo = plantas.error ?? cuidados.error ?? tareas.error
       if (fallo) return setError(mensajeDeError(fallo))
@@ -45,16 +55,29 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
       const pendientes = (tareas.data as Tarea[]).sort((a, b) =>
         (a.fecha_limite ?? '9999').localeCompare(b.fecha_limite ?? '9999'),
       )
-      const lista = (plantas.data as Planta[]).map((planta) => {
+      const hoyAhora = hoyComoTexto()
+      const lista = (plantas.data as Planta[]).map((planta): Fila => {
         const tarea = pendientes.find((t) => t.planta_id === planta.id)
         const cuidado = tarea && listaCuidados.find((c) => c.id === tarea.cuidado_id)
-        return { planta, proximo: tarea && cuidado ? { tarea, cuidado } : undefined }
+        const conocida = conocerPlanta(planta)
+        const riego = listaCuidados.find((c) => c.planta_id === planta.id && c.tipo === 'riego')
+        const dias = conocida && riego ? riegoSugerido(conocida.ficha, hoyAhora, riego.frecuencia_dias) : null
+        return {
+          planta,
+          proximo: tarea && cuidado ? { tarea, cuidado } : undefined,
+          ajuste: riego && dias ? { cuidado: riego, dias } : undefined,
+        }
       })
       // Primero las que necesitan algo antes.
       lista.sort((a, b) =>
         (a.proximo?.tarea.fecha_limite ?? '9999').localeCompare(b.proximo?.tarea.fecha_limite ?? '9999'),
       )
       setFilas(lista)
+      const rutas = lista.map((f) => f.planta.foto_ruta).filter((r): r is string => Boolean(r))
+      if (rutas.length > 0) {
+        const enlaces = await enlacesDeFotos(rutas)
+        if (vigente) setFotos(enlaces)
+      }
     })
     return () => {
       vigente = false
@@ -72,17 +95,91 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
     setRecarga((n) => n + 1)
   }
 
-  return (
-    <section className="tarjeta">
-      <TituloSeccion dibujo="🪴" titulo="Plantas" subtitulo="Riego, abono, trasplantes…" color="plantas" />
+  // Cambia el riego de una o de todas las plantas a lo que dice el libro.
+  async function ajustar(ajustes: NonNullable<Fila['ajuste']>[]) {
+    if (!supabase || ajustes.length === 0) return
+    setEnviando(true)
+    setError(null)
+    for (const a of ajustes) {
+      const { error } = await supabase.from('cuidados').update({ frecuencia_dias: a.dias }).eq('id', a.cuidado.id)
+      if (error) {
+        setEnviando(false)
+        return setError(mensajeDeError(error))
+      }
+    }
+    setEnviando(false)
+    setMensaje(ajustes.length === 1 ? '¡Listo! Riego cambiado.' : `¡Listo! Riego cambiado en ${ajustes.length} plantas.`)
+    setVerAjustes(false)
+    setRecarga((n) => n + 1)
+  }
 
+  const estacion = infoEstacion(estacionDe(hoy))
+  const conAjuste = (filas ?? []).filter((f) => f.ajuste)
+  const atrasadas = (filas ?? []).filter((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) <= 0).length
+  const algunaPasada = (filas ?? []).some((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) < 0)
+  usePublicarResumen('casa-plantas', filas ? atrasadas : undefined, algunaPasada)
+  const resumen =
+    filas === null
+      ? 'Riego, abono, trasplantes…'
+      : filas.length === 0
+        ? 'Aún no hay ninguna'
+        : [
+            `${filas.length} ${filas.length === 1 ? 'planta' : 'plantas'}`,
+            atrasadas > 0 && `💧 ${atrasadas} para hoy`,
+            conAjuste.length > 0 && `${estacion.dibujo} ${conAjuste.length} por ajustar`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+
+  return (
+    <Desplegable id="casa-plantas" dibujo="🪴" titulo="Plantas" resumen={resumen} color="plantas">
       {error && <p role="alert" className={`mt-3 ${avisoError}`}>{error}</p>}
+      {mensaje && (
+        <p role="status" className="mt-3 rounded-xl bg-marca-suave p-3 text-sm text-marca">
+          {mensaje}
+        </p>
+      )}
       {filas === null && !error && <p className="mt-3 text-sm text-stone-400">Cargando…</p>}
       {filas?.length === 0 && (
         <Vacio dibujo="🌱" color="plantas">
           Añade vuestras plantas y la app os recordará cuándo regar, abonar o trasplantar cada una, y a quién
-          le toca.
+          le toca. Con su ficha del libro, sabréis cómo cuidarla en cada estación.
         </Vacio>
+      )}
+
+      {/* Cambia la estación: el riego de algunas plantas ya no es el que necesitan. */}
+      {conAjuste.length > 0 && (
+        <div className="mt-3 rounded-2xl bg-plantas p-3 text-sm text-plantas-tinta">
+          <p>
+            {estacion.dibujo} <strong>Es {estacion.texto.toLowerCase()}</strong>:{' '}
+            {conAjuste.length === 1
+              ? `${conAjuste[0].planta.nombre} necesita otro riego.`
+              : `${conAjuste.length} plantas necesitan otro riego.`}
+          </p>
+          {!verAjustes ? (
+            <button type="button" onClick={() => setVerAjustes(true)} className="mt-1 font-semibold underline">
+              Ver qué cambia
+            </button>
+          ) : (
+            <div className="mt-2 flex flex-col gap-2">
+              <ul className="flex flex-col gap-1">
+                {conAjuste.map((f) => (
+                  <li key={f.planta.id}>
+                    💧 {f.planta.nombre}: de {textoRiego(f.ajuste!.cuidado.frecuencia_dias)} a <strong>{textoRiego(f.ajuste!.dias)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={enviando} onClick={() => ajustar(conAjuste.map((f) => f.ajuste!))} className="rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)] disabled:opacity-60">
+                  {enviando ? 'Cambiando…' : conAjuste.length === 1 ? 'Cambiarlo' : `Cambiar las ${conAjuste.length}`}
+                </button>
+                <button type="button" onClick={() => setVerAjustes(false)} className="px-3 py-2 text-sm text-stone-600">
+                  Ahora no
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {filas && filas.length > 0 && (
@@ -94,14 +191,14 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
               proximo && nombres.encargada(proximo.tarea.responsable_id, proximo.tarea.fecha_limite, proximo.tarea)
             return (
               <li key={planta.id} className="py-3">
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => ir(`/casa/plantas/${planta.id}`)}
-                    className="flex flex-1 items-start gap-3 text-left"
+                    className="flex flex-1 items-center gap-3 text-left"
                   >
-                    <span aria-hidden="true" className="text-2xl leading-none">🪴</span>
-                    <span className="flex-1">
+                    <FotoPlanta planta={planta} enlace={planta.foto_ruta ? fotos[planta.foto_ruta] : undefined} />
+                    <span className="min-w-0 flex-1">
                       <span className="block font-medium">
                         {planta.nombre}
                         {planta.ubicacion && <span className="font-normal text-stone-500"> · {planta.ubicacion}</span>}
@@ -122,7 +219,7 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
                     <button
                       type="button"
                       onClick={() => setMarcando(proximo.tarea.id)}
-                      className="shrink-0 rounded-full bg-linear-to-b from-marca to-[#0b5f58] shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)] px-4 py-2 text-sm font-semibold text-white"
+                      className="shrink-0 rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)]"
                     >
                       Hecho
                     </button>
@@ -141,9 +238,16 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
         </ul>
       )}
 
-      <button type="button" onClick={() => ir('/casa/plantas/nueva')} className={`mt-4 ${botonSecundario}`}>
-        + Añadir planta
-      </button>
-    </section>
+      <div className={`mt-4 grid gap-2 ${filas && filas.length > 0 ? 'grid-cols-2' : ''}`}>
+        {filas && filas.length > 0 && (
+          <button type="button" onClick={() => ir('/casa/plantas/libro')} className={botonSecundario}>
+            📖 Nuestro libro
+          </button>
+        )}
+        <button type="button" onClick={() => ir('/casa/plantas/nueva')} className={botonSecundario}>
+          + Añadir planta
+        </button>
+      </div>
+    </Desplegable>
   )
 }

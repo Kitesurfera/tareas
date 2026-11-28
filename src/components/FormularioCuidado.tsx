@@ -104,9 +104,23 @@ type Comun = {
   miUserId: string
 }
 
-// #/casa/plantas/<id>/cuidados/nuevo
-export function PantallaNuevoCuidado({ plantaId, ...comun }: Comun & { plantaId: string }) {
-  return <Formulario plantaId={plantaId} {...comun} />
+// #/casa/plantas/<id>/cuidados/nuevo (o …/nuevo/<tipo>/<días>, desde el libro de la planta)
+export function PantallaNuevoCuidado({
+  plantaId,
+  tipo,
+  dias,
+  ...comun
+}: Comun & { plantaId: string; tipo?: string; dias?: string }) {
+  const tipoInicial = TIPOS_CUIDADO.find((t) => t.valor === tipo)?.valor
+  const diasInicial = Number(dias)
+  return (
+    <Formulario
+      plantaId={plantaId}
+      tipoInicial={tipoInicial}
+      diasInicial={Number.isInteger(diasInicial) && diasInicial >= 1 && diasInicial <= 3650 ? diasInicial : undefined}
+      {...comun}
+    />
+  )
 }
 
 // #/cuidados/<id>/editar
@@ -144,14 +158,23 @@ function Aviso({ texto }: { texto: string }) {
   )
 }
 
-function Formulario({ hogarId, miUserId, plantaId, cuidado }: Comun & { plantaId: string; cuidado?: Cuidado }) {
+function Formulario({
+  hogarId,
+  miUserId,
+  plantaId,
+  cuidado,
+  tipoInicial,
+  diasInicial,
+}: Comun & { plantaId: string; cuidado?: Cuidado; tipoInicial?: TipoCuidado; diasInicial?: number }) {
   const { miembros } = useMiembros()
   const [nombrePlanta, setNombrePlanta] = useState<string | null>(null)
   const editando = Boolean(cuidado)
-  const [tipo, setTipo] = useState<TipoCuidado>(cuidado?.tipo ?? 'riego')
+  const [tipo, setTipo] = useState<TipoCuidado>(cuidado?.tipo ?? tipoInicial ?? 'riego')
   const [nombre, setNombre] = useState(cuidado?.nombre ?? '')
-  const [frecuencia, setFrecuencia] = useState(cuidado?.frecuencia_dias ?? infoCuidado('riego').diasHabituales)
-  const [frecuenciaTocada, setFrecuenciaTocada] = useState(editando)
+  const [frecuencia, setFrecuencia] = useState(
+    cuidado?.frecuencia_dias ?? diasInicial ?? infoCuidado(tipoInicial ?? 'riego').diasHabituales,
+  )
+  const [frecuenciaTocada, setFrecuenciaTocada] = useState(editando || diasInicial !== undefined)
   const [fecha, setFecha] = useState(cuidado?.fecha_ultima ?? hoyComoTexto())
   // undefined = todavía no se ha elegido (se pone «yo» al cargar la gente).
   const [responsable, setResponsable] = useState<string | null | undefined>(cuidado ? cuidado.responsable_id : undefined)
@@ -275,7 +298,12 @@ function Formulario({ hogarId, miUserId, plantaId, cuidado }: Comun & { plantaId
           <legend className="mb-1.5 text-sm font-medium text-stone-700">¿Cada cuánto?</legend>
           <ElegirFrecuencia
             key={tipo}
-            opciones={FRECUENCIAS_CUIDADO[tipo]}
+            // Si viene del libro de la planta («abono cada 30 días»), ese también sale como botón.
+            opciones={
+              diasInicial && tipo === tipoInicial && !FRECUENCIAS_CUIDADO[tipo].includes(diasInicial)
+                ? [...FRECUENCIAS_CUIDADO[tipo], diasInicial].sort((a, b) => a - b)
+                : FRECUENCIAS_CUIDADO[tipo]
+            }
             frecuencia={frecuencia}
             onCambio={(dias) => {
               setFrecuencia(dias)

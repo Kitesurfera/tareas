@@ -191,6 +191,10 @@ export type Planta = {
   tipo: string | null
   ubicacion: string | null
   notas: string | null
+  // Ruta de la foto en el almacén privado del hogar (el mismo de las mascotas).
+  foto_ruta?: string | null
+  // La ficha que buscó la IA si no está en el libro (src/lib/libroBotanico.ts).
+  ficha?: unknown
 }
 
 export type TipoCuidado = 'riego' | 'abono' | 'trasplante' | 'poda' | 'otro'

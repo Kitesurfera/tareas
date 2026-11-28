@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { mensajeDeError } from '../lib/errores'
 import { hoyComoTexto } from '../lib/fechas'
+import { borrarFoto, enlacesDeFotos, prepararFoto, subirFoto } from '../lib/fotos'
+import { buscarEnElLibro, estacionDe, infoEstacion, leerFichaGuardada, normalizar, textoRiego } from '../lib/libroBotanico'
 import { FRECUENCIAS_CUIDADO } from '../lib/plantas'
 import { reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
@@ -8,6 +10,10 @@ import { UBICACIONES, type Planta } from '../lib/tipos'
 import { useMiembros } from '../lib/useMiembros'
 import { avisoError, botonPrincipal, campo, estiloChip } from './estilos'
 import { ElegirFrecuencia, ElegirResponsable } from './FormularioCuidado'
+import { FotoPlanta } from './FotoPlanta'
+
+// Qué hacemos con la foto al guardar (como en la ficha de la mascota).
+type CambioFoto = { tipo: 'igual' } | { tipo: 'nueva'; foto: Blob; vista: string } | { tipo: 'quitar' }
 
 type Comun = {
   hogarId: string
@@ -21,7 +27,7 @@ export function PantallaNuevaPlanta(comun: Comun) {
 
 // #/casa/plantas/<id>/editar
 export function PantallaEditarPlanta({ id, ...comun }: Comun & { id: string }) {
-  const [estado, setEstado] = useState<{ planta: Planta | null; error?: string } | null>(null)
+  const [estado, setEstado] = useState<{ planta: Planta | null; foto?: string; error?: string } | null>(null)
 
   useEffect(() => {
     if (!supabase) return
@@ -31,9 +37,12 @@ export function PantallaEditarPlanta({ id, ...comun }: Comun & { id: string }) {
       .select('*')
       .eq('id', id)
       .maybeSingle()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!vigente) return
-        setEstado(error ? { planta: null, error: mensajeDeError(error) } : { planta: data as Planta | null })
+        if (error) return setEstado({ planta: null, error: mensajeDeError(error) })
+        const planta = data as Planta | null
+        const foto = planta?.foto_ruta ? (await enlacesDeFotos([planta.foto_ruta]))[planta.foto_ruta] : undefined
+        if (vigente) setEstado({ planta, foto })
       })
     return () => {
       vigente = false
@@ -43,7 +52,7 @@ export function PantallaEditarPlanta({ id, ...comun }: Comun & { id: string }) {
   if (!estado) return <Aviso texto="Cargando…" />
   if (estado.error) return <Aviso texto={estado.error} />
   if (!estado.planta) return <Aviso texto="No encontramos esta planta en tu hogar." />
-  return <Formulario planta={estado.planta} {...comun} />
+  return <Formulario planta={estado.planta} fotoActual={estado.foto} {...comun} />
 }
 
 function Aviso({ texto }: { texto: string }) {
@@ -54,16 +63,19 @@ function Aviso({ texto }: { texto: string }) {
   )
 }
 
-function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) {
+function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?: Planta; fotoActual?: string }) {
   const { miembros } = useMiembros()
   const editando = Boolean(planta)
   const [nombre, setNombre] = useState(planta?.nombre ?? '')
   const [tipo, setTipo] = useState(planta?.tipo ?? '')
   const [ubicacion, setUbicacion] = useState(planta?.ubicacion ?? '')
   const [notas, setNotas] = useState(planta?.notas ?? '')
+  const [cambioFoto, setCambioFoto] = useState<CambioFoto>({ tipo: 'igual' })
+  const [preparandoFoto, setPreparandoFoto] = useState(false)
+  const selectorFoto = useRef<HTMLInputElement>(null)
   // Solo al crear: apuntar ya el riego.
   const [conRiego, setConRiego] = useState(true)
-  const [frecuencia, setFrecuencia] = useState(7)
+  const [frecuenciaElegida, setFrecuencia] = useState<number | null>(null)
   const [ultimoRiego, setUltimoRiego] = useState(hoyComoTexto)
   const [responsable, setResponsable] = useState<string | null | undefined>(undefined)
   const [guardando, setGuardando] = useState(false)
@@ -72,6 +84,41 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
   const miMiembroId = miembros?.find((m) => m.user_id === miUserId)?.id ?? null
   const responsableElegido = responsable !== undefined ? responsable : miembros ? miMiembroId : undefined
   const volverA = planta ? `/casa/plantas/${planta.id}` : '/casa'
+
+  // 📖 ¿Está en el libro? Entonces sabemos cada cuánto regarla en esta estación.
+  const especie = buscarEnElLibro(tipo, nombre)
+  const estacion = infoEstacion(estacionDe(hoyComoTexto()))
+  const riegoDelLibro = especie?.riego[estacion.valor]
+  // Mientras no se toque, el riego es el del libro (o una semana).
+  const frecuencia = frecuenciaElegida ?? riegoDelLibro ?? 7
+  const opcionesRiego =
+    riegoDelLibro && !FRECUENCIAS_CUIDADO.riego.includes(riegoDelLibro)
+      ? [...FRECUENCIAS_CUIDADO.riego, riegoDelLibro].sort((a, b) => a - b)
+      : FRECUENCIAS_CUIDADO.riego
+
+  // Libera la vista previa de la foto cuando ya no se usa.
+  const vistaPrevia = cambioFoto.tipo === 'nueva' ? cambioFoto.vista : null
+  useEffect(() => {
+    return () => {
+      if (vistaPrevia) URL.revokeObjectURL(vistaPrevia)
+    }
+  }, [vistaPrevia])
+  const fotoVisible = cambioFoto.tipo === 'nueva' ? cambioFoto.vista : cambioFoto.tipo === 'igual' ? fotoActual : undefined
+
+  async function elegirFoto(archivo: File | undefined) {
+    if (!archivo) return
+    setError(null)
+    setPreparandoFoto(true)
+    try {
+      const foto = await prepararFoto(archivo)
+      setCambioFoto({ tipo: 'nueva', foto, vista: URL.createObjectURL(foto) })
+    } catch {
+      setError('No se ha podido leer esa foto. Prueba con otra.')
+    } finally {
+      setPreparandoFoto(false)
+      if (selectorFoto.current) selectorFoto.current.value = ''
+    }
+  }
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault()
@@ -85,19 +132,39 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
     }
     setGuardando(true)
     setError(null)
+
+    // 1. Si hay foto nueva, la subimos primero.
+    let rutaNueva: string | null | undefined // undefined = la foto no cambia
+    try {
+      if (cambioFoto.tipo === 'nueva') rutaNueva = await subirFoto(hogarId, cambioFoto.foto)
+      if (cambioFoto.tipo === 'quitar') rutaNueva = null
+    } catch (e) {
+      setGuardando(false)
+      return setError(mensajeDeError(e as Error))
+    }
+
+    // 2. Los datos. Si ha cambiado qué planta es, la ficha que buscó la IA
+    //    ya no vale (era de otra planta).
+    const guardada = leerFichaGuardada(planta?.ficha)
+    const fichaVieja = guardada && normalizar(guardada.para) !== normalizar(tipo.trim() || nombre.trim())
     const datos = {
       nombre: nombre.trim(),
       tipo: tipo.trim() || null,
       ubicacion: ubicacion.trim() || null,
       notas: notas.trim() || null,
+      ...(rutaNueva !== undefined && { foto_ruta: rutaNueva }),
+      ...(fichaVieja && { ficha: null }),
     }
 
     if (planta) {
       const { error } = await supabase.from('plantas').update(datos).eq('id', planta.id)
       if (error) {
+        if (rutaNueva) await borrarFoto(rutaNueva)
         setGuardando(false)
         return setError(mensajeDeError(error))
       }
+      // 3. Si la foto cambió, borramos la antigua.
+      if (rutaNueva !== undefined && planta.foto_ruta) await borrarFoto(planta.foto_ruta)
       return volver(volverA)
     }
 
@@ -107,6 +174,8 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
       .select('id')
       .single()
     if (error || !data) {
+      // No dejamos fotos sueltas en el almacén.
+      if (rutaNueva) await borrarFoto(rutaNueva)
       setGuardando(false)
       return setError(mensajeDeError(error))
     }
@@ -138,6 +207,7 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
       setGuardando(false)
       return setError(mensajeDeError(error))
     }
+    if (planta.foto_ruta) await borrarFoto(planta.foto_ruta)
     reemplazar('/casa')
   }
 
@@ -149,6 +219,40 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
       <h1 className="text-2xl font-extrabold text-marca">{editando ? 'Editar planta' : 'Nueva planta'}</h1>
 
       <form onSubmit={guardar} className="tarjeta flex flex-col gap-5">
+        {/* Foto: la vuestra o, si no, la de su especie */}
+        <div className="flex items-center gap-4">
+          <div className="w-28 shrink-0">
+            <FotoPlanta planta={{ nombre: nombre || 'Planta', tipo: tipo || null, ficha: planta?.ficha }} enlace={fotoVisible} tamano="grande" />
+          </div>
+          <div className="flex flex-col items-start gap-2">
+            <input
+              ref={selectorFoto}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => elegirFoto(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => selectorFoto.current?.click()}
+              disabled={preparandoFoto}
+              className="rounded-full bg-marca-suave/70 px-4 py-2 text-sm font-semibold text-marca ring-1 ring-marca/15"
+            >
+              {preparandoFoto ? 'Preparando…' : fotoVisible ? '📷 Cambiar foto' : '📷 Poner una foto vuestra'}
+            </button>
+            {fotoVisible && (
+              <button
+                type="button"
+                onClick={() => setCambioFoto(fotoActual ? { tipo: 'quitar' } : { tipo: 'igual' })}
+                className="px-1 text-sm text-stone-500"
+              >
+                Quitar foto
+              </button>
+            )}
+            {!fotoVisible && <p className="text-xs text-stone-500">Si no, sale la de su especie (o un dibujo).</p>}
+          </div>
+        </div>
+
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-stone-700">Nombre</span>
           <input
@@ -172,6 +276,17 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
             placeholder="Ficus, potos, cactus…"
             maxLength={60}
           />
+          {especie ? (
+            <span className="rounded-xl bg-plantas px-3 py-2 text-sm text-plantas-tinta">
+              🌿 Sabemos cómo cuidarla: <strong>{especie.comun}</strong> <em className="font-serif">({especie.cientifico})</em>. Su ficha os dirá qué necesita en cada estación.
+            </span>
+          ) : (
+            (tipo.trim() || nombre.trim()) && (
+              <span className="text-xs text-stone-500">
+                Aún no la conocemos: en su ficha podréis buscar sus cuidados con la IA.
+              </span>
+            )
+          )}
         </label>
 
         <fieldset className="flex flex-col gap-2">
@@ -230,7 +345,13 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
               <>
                 <div className="flex flex-col gap-2">
                   <span className="text-sm font-medium text-stone-700">¿Cada cuánto se riega?</span>
-                  <ElegirFrecuencia opciones={FRECUENCIAS_CUIDADO.riego} frecuencia={frecuencia} onCambio={setFrecuencia} />
+                  <ElegirFrecuencia key={riegoDelLibro ?? 0} opciones={opcionesRiego} frecuencia={frecuencia} onCambio={setFrecuencia} />
+                  {especie && riegoDelLibro && (
+                    <span className="text-xs text-stone-500">
+                      🌿 En {estacion.texto.toLowerCase()}, {especie.comun.toLowerCase()}: {textoRiego(riegoDelLibro)}, más o menos. Al cambiar
+                      de estación, su ficha os avisará.
+                    </span>
+                  )}
                 </div>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-stone-700">¿Cuándo se regó por última vez?</span>
@@ -262,7 +383,7 @@ function Formulario({ hogarId, miUserId, planta }: Comun & { planta?: Planta }) 
 
         {error && <p role="alert" className={avisoError}>{error}</p>}
 
-        <button type="submit" disabled={guardando} className={botonPrincipal}>
+        <button type="submit" disabled={guardando || preparandoFoto} className={botonPrincipal}>
           {guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Añadir planta'}
         </button>
       </form>

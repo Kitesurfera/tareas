@@ -2,7 +2,7 @@ import { mesActual, nombreDelMes, useEquipo } from '../lib/cargaMental'
 import { ir } from '../lib/ruta'
 import { useMiembros } from '../lib/useMiembros'
 import { CifrasEquipo, ListaGracias, TusNumeros } from './PiezasEquipo'
-import { TituloSeccion } from './Piezas'
+import { Desplegable } from './Piezas'
 
 // Tarjeta del inicio «En equipo»: lo de todas, las gracias y tus números.
 export function TarjetaCargaMental() {
@@ -12,8 +12,19 @@ export function TarjetaCargaMental() {
   const variasPersonas = (miembros?.length ?? 0) > 1
 
   return (
-    <section className="tarjeta">
-      <TituloSeccion dibujo="💚" titulo="En equipo" subtitulo={`Lo pensado y hecho en casa · ${nombreDelMes(mes)}`} color="coral" />
+    <Desplegable
+      id="inicio-equipo"
+      dibujo="💚"
+      titulo="En equipo"
+      // Empieza cerrada: con los números del mes ya se ve de un vistazo.
+      abiertoAlEmpezar={false}
+      resumen={
+        datos
+          ? `Este mes: 💭 ${datos.equipo.pensar} pensadas · ✋ ${datos.equipo.hacer} hechas`
+          : `Lo pensado y hecho en casa · ${nombreDelMes(mes)}`
+      }
+      color="coral"
+    >
 
       {error && <p className="mt-3 text-sm text-red-700">No se ha podido cargar.</p>}
       {!datos && !error && <p className="mt-3 text-sm text-stone-400">Cargando…</p>}
@@ -49,6 +60,6 @@ export function TarjetaCargaMental() {
       >
         Ver más y otros meses
       </button>
-    </section>
+    </Desplegable>
   )
 }

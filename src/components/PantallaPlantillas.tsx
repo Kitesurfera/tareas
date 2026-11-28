@@ -148,18 +148,28 @@ export function TarjetaPlantillas() {
   const { datos } = usePlantillas()
   const enCurso = (datos?.preparativos ?? []).filter(enMarcha).slice(0, 3)
   return (
-    <section className="tarjeta flex flex-col gap-3" aria-label="Plantillas">
-      <button type="button" onClick={() => ir('/plantillas')} className="flex items-center gap-3 text-left">
+    // Sin nada en marcha, en el móvil es una baldosa al lado de Regalos;
+    // con preparativos en marcha, ocupa todo el ancho (data-ancha).
+    <section
+      className={`tarjeta flex flex-col gap-3 ${enCurso.length > 0 ? '' : 'p-4 md:p-5'}`}
+      aria-label="Plantillas"
+      data-ancha={enCurso.length > 0 ? '' : undefined}
+    >
+      <button
+        type="button"
+        onClick={() => ir('/plantillas')}
+        className={`flex gap-3 text-left ${enCurso.length > 0 ? 'items-center' : 'flex-col items-start gap-2 md:flex-row md:items-center md:gap-3'}`}
+      >
         <span aria-hidden="true" className="flex h-11 w-11 shrink-0 -rotate-6 items-center justify-center rounded-2xl bg-tareas text-2xl">
           📋
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold">Plantillas</span>
-          <span className="block truncate text-sm text-stone-600">
+          <span className={`text-sm text-stone-600 ${enCurso.length > 0 ? 'block truncate' : 'line-clamp-2 md:line-clamp-1'}`}>
             {enCurso.length > 0 ? `${enCurso.length === 1 ? '1 en marcha' : `${enCurso.length} en marcha`} · mudanza, viajes, fiestas…` : 'Mudanza, viajes, fiestas, barbacoas… de un toque'}
           </span>
         </span>
-        <span aria-hidden="true" className="text-xl text-stone-400">›</span>
+        <span aria-hidden="true" className={`text-xl text-stone-400 ${enCurso.length > 0 ? '' : 'hidden md:block'}`}>›</span>
       </button>
       {enCurso.length > 0 && (
         <ul className="flex flex-col gap-2">

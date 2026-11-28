@@ -23,6 +23,7 @@ import { FormularioViaje, PantallaViajes } from './components/PantallaViajes'
 import { TarjetaViaje } from './components/TarjetaViaje'
 import { Marco } from './components/BarraPestanas'
 import { CabeceraPestana } from './components/CabeceraPestana'
+import { BarraAtajos } from './components/Piezas'
 import { PantallaVencimientos } from './components/PantallaVencimientos'
 import {
   PantallaEditarVencimiento,
@@ -33,6 +34,7 @@ import { PantallaEditarRutina, PantallaNuevaRutina } from './components/Formular
 import { PantallaEditarPlanta, PantallaNuevaPlanta } from './components/FormularioPlanta'
 import { PantallaEditarCuidado, PantallaNuevoCuidado } from './components/FormularioCuidado'
 import { PantallaFichaPlanta } from './components/PantallaFichaPlanta'
+import { PantallaLibroPlantas } from './components/PantallaLibroPlantas'
 import { PantallaTareas } from './components/PantallaTareas'
 import { PantallaEditarTarea, PantallaNuevaTarea } from './components/FormularioTarea'
 import { PantallaAccesos, FormularioAcceso } from './components/PantallaAccesos'
@@ -292,9 +294,10 @@ function App() {
     //   #/casa/rutinas/nueva                 → nueva rutina
     //   #/casa/rutinas/<id>/editar           → editar rutina
     //   #/casa/plantas/nueva                 → añadir planta
+    //   #/casa/plantas/libro(/<id>)          → «📖 Nuestro libro de plantas» (índice o su página)
     //   #/casa/plantas/<id>                  → ficha de la planta
     //   #/casa/plantas/<id>/editar           → editar planta
-    //   #/casa/plantas/<id>/cuidados/nuevo   → añadir cuidado
+    //   #/casa/plantas/<id>/cuidados/nuevo   → añadir cuidado (…/nuevo/<tipo>/<días>: ya rellenado, desde el libro)
     //   #/cuidados/<id>/editar               → editar cuidado
     //   #/planes                             → generador de planes y calendario
   //   #/planes/nuevo · #/planes/importar · #/planes/<id>/editar · #/planes/categorias
@@ -384,11 +387,14 @@ function App() {
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] === 'nueva') {
       return <PantallaNuevaPlanta {...comun} />
     }
+    if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] === 'libro') {
+      return <PantallaLibroPlantas id={partes[3]} />
+    }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] && partes[3] === 'editar') {
       return <PantallaEditarPlanta key={partes[2]} id={partes[2]} {...comun} />
     }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] && partes[3] === 'cuidados' && partes[4] === 'nuevo') {
-      return <PantallaNuevoCuidado key={partes[2]} plantaId={partes[2]} {...comun} />
+      return <PantallaNuevoCuidado key={partes.join('/')} plantaId={partes[2]} tipo={partes[5]} dias={partes[6]} {...comun} />
     }
     if (partes[0] === 'casa' && partes[1] === 'plantas' && partes[2] && !partes[3]) {
       return <PantallaFichaPlanta key={partes[2]} id={partes[2]} miUserId={yo.userId} />
@@ -501,6 +507,19 @@ function App() {
               <span aria-hidden="true">⚙️</span>
             </button>
           }
+        />
+
+        {/* Botones para ir directa a cada tarjeta (con su número). */}
+        <BarraAtajos
+          etiqueta="Ir a una tarjeta del inicio"
+          atajos={[
+            { id: 'inicio-calendario', dibujo: '🗓️', texto: 'Hoy' },
+            { id: 'inicio-proximo', dibujo: '⏰', texto: 'Próximo' },
+            { id: 'inicio-planes', dibujo: '🎉', texto: 'Planes', soloSiHay: true },
+            { id: 'inicio-ayuda', dibujo: '🔑', texto: 'Quién os ayuda', soloSiHay: true },
+            { id: 'inicio-equipo', dibujo: '💚', texto: 'En equipo' },
+            { id: 'inicio-mascotas', dibujo: '🐾', texto: 'Mascotas' },
+          ]}
         />
 
         {/* El calendario, lo primero (en el ordenador, a todo el ancho). */}

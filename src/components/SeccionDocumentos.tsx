@@ -4,7 +4,8 @@ import { estadoCaducidad, infoTipoDocumento, TIPOS_DOCUMENTO, type DatosDocument
 import { ir } from '../lib/ruta'
 import type { Miembro, Vencimiento } from '../lib/tipos'
 import { avisoError, botonSecundario, estiloChip } from './estilos'
-import { Etiqueta, TituloSeccion, Vacio } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
+import { Desplegable, Etiqueta, Vacio } from './Piezas'
 
 type Props = {
   datos: DatosDocumentos | null
@@ -29,9 +30,24 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
       return a.titulo.localeCompare(b.titulo, 'es')
     })
 
+  const todos = datos?.documentos ?? []
+  const pronto = todos.filter((d) => urgente(d.caduca_el)).length
+  const caducados = todos.some((d) => d.caduca_el !== null && diasHasta(d.caduca_el) <= 0)
+  usePublicarResumen('venc-documentos', datos ? todos.length : undefined, caducados)
+
   return (
-    <section className="tarjeta flex flex-col gap-3">
-      <TituloSeccion dibujo="📂" titulo="Documentos" subtitulo="Pólizas, ITV, DNI, garantías… siempre a mano" color="vencimientos" />
+    <Desplegable
+      id="venc-documentos"
+      dibujo="📂"
+      titulo="Documentos"
+      resumen={
+        !datos || todos.length === 0
+          ? 'Pólizas, ITV, DNI, garantías… siempre a mano'
+          : `${todos.length} ${todos.length === 1 ? 'documento' : 'documentos'}${pronto > 0 ? ` · ${caducados ? '⚠️' : '⏳'} ${pronto} ${pronto === 1 ? 'caduca' : 'caducan'} pronto` : ''}`
+      }
+      color="vencimientos"
+    >
+      <div className="mt-3 flex flex-col gap-3">
 
       {error && <p role="alert" className={avisoError}>{error}</p>}
       {datos === null && !error && <p className="text-sm text-stone-400">Cargando…</p>}
@@ -92,6 +108,7 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
         + Añadir documento
       </button>
       <p className="text-center text-xs text-stone-500">🔒 Privados: solo los ve vuestro hogar, con enlaces que caducan en minutos.</p>
-    </section>
+      </div>
+    </Desplegable>
   )
 }

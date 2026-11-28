@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase'
 import type { Mascota } from '../lib/tipos'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoMascota } from './FotoMascota'
-import { TituloSeccion, Vacio } from './Piezas'
+import { Desplegable, Vacio } from './Piezas'
 
 // Tarjeta del inicio con las mascotas del hogar.
 export function TarjetaMascotas() {
@@ -41,8 +41,13 @@ export function TarjetaMascotas() {
   }, [])
 
   return (
-    <section className="tarjeta">
-      <TituloSeccion dibujo="🐾" titulo="Mascotas" color="coral" />
+    <Desplegable
+      id="inicio-mascotas"
+      dibujo="🐾"
+      titulo="Mascotas"
+      resumen={mascotas && mascotas.length > 0 ? mascotas.map((m) => m.nombre).join(', ') : undefined}
+      color="coral"
+    >
 
       {mascotas === null && !error && (
         <p className="mt-2 text-sm text-stone-400">Cargando…</p>
@@ -90,6 +95,6 @@ export function TarjetaMascotas() {
       >
         + Añadir mascota
       </button>
-    </section>
+    </Desplegable>
   )
 }
