@@ -1,3 +1,7 @@
+import { mensajeDeError } from './errores'
+import { hoyComoTexto } from './fechas'
+import { leerFichaGuardada, type FichaDeLaIA } from './libroBotanico'
+import { supabase } from './supabase'
 import type { TipoCuidado } from './tipos'
 
 // Frecuencias que se ofrecen como botones según el cuidado.
@@ -16,4 +20,34 @@ export const EJEMPLO_NOTAS: Record<TipoCuidado, string> = {
   trasplante: 'Maceta un poco más grande, tierra universal',
   poda: 'Quitar las hojas secas',
   otro: 'Lo que haya que saber',
+}
+
+// ---------------------------------------------------------------------
+// 📖 La ficha de la IA (para las plantas que no están en el libro)
+// ---------------------------------------------------------------------
+
+// Pide la ficha al servidor (api/plantilla-ia con modo «planta») y la guarda
+// en la planta, para no tener que pedirla otra vez. Solo se manda el texto.
+export async function buscarFichaConIA(plantaId: string, texto: string): Promise<{ ficha: FichaDeLaIA | null; error: string | null }> {
+  if (!supabase) return { ficha: null, error: 'Sin conexión.' }
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) return { ficha: null, error: 'Tienes que entrar con tu cuenta.' }
+  let cuerpo: { ficha?: unknown; error?: string }
+  try {
+    const respuesta = await fetch('/api/plantilla-ia', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ modo: 'planta', texto }),
+    })
+    cuerpo = (await respuesta.json().catch(() => ({}))) as typeof cuerpo
+    if (!respuesta.ok) return { ficha: null, error: cuerpo.error ?? 'No se ha podido buscar. Prueba otra vez.' }
+  } catch {
+    return { ficha: null, error: 'Sin conexión. Prueba otra vez.' }
+  }
+  const ficha = leerFichaGuardada({ ...(cuerpo.ficha as object), de: 'ia', para: texto, creada: hoyComoTexto() })
+  if (!ficha) return { ficha: null, error: 'La IA ha contestado algo raro. Prueba otra vez.' }
+  const { error } = await supabase.from('plantas').update({ ficha }).eq('id', plantaId)
+  if (error) return { ficha: null, error: mensajeDeError(error) }
+  return { ficha, error: null }
 }
