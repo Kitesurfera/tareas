@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { colorDePersona } from '../lib/colores'
-import { calcularMeses, colchonPorPersona, dinero, mesDe, nombreMes, type CuentaMes, type DatosDinero } from '../lib/dinero'
-import { hoyComoTexto } from '../lib/fechas'
+import { calcularMeses, colchonPorPersona, dinero, leerImporte, mesDe, nombreMes, type CuentaMes, type CuentaPersona, type DatosDinero } from '../lib/dinero'
+import { mensajeDeError } from '../lib/errores'
+import { fechaCorta, hoyComoTexto } from '../lib/fechas'
 import { usePublicarResumen } from '../lib/resumenes'
 import { ir } from '../lib/ruta'
-import { empezarCuentas, useDinero } from '../lib/useDinero'
+import { supabase } from '../lib/supabase'
+import { avisarDineroCambiado, empezarCuentas, useDinero } from '../lib/useDinero'
 import { useMiembros } from '../lib/useMiembros'
-import { avisoError, botonPrincipal } from './estilos'
+import { avisoError, botonPrincipal, campoBase } from './estilos'
 import { Avatar, Desplegable, Vacio } from './Piezas'
 
 // Una barra de progreso (de 0 a 1).
@@ -111,13 +113,13 @@ export function SeccionDineroMes({ hogarId }: { hogarId: string }) {
             </button>
           </>
         )}
-        {listo && cuenta && <ElMes datos={listo} cuenta={cuenta} hoy={hoy} />}
+        {listo && cuenta && <ElMes hogarId={hogarId} datos={listo} cuenta={cuenta} hoy={hoy} />}
       </div>
     </Desplegable>
   )
 }
 
-function ElMes({ datos, cuenta, hoy }: { datos: DatosDinero; cuenta: CuentaMes; hoy: string }) {
+function ElMes({ hogarId, datos, cuenta, hoy }: { hogarId: string; datos: DatosDinero; cuenta: CuentaMes; hoy: string }) {
   const sinRellenar = datos.presupuesto.every((g) => g.importe === 0) || datos.previstos.every((p) => p.ingresos === 0)
   const colchonPersonas = colchonPorPersona(datos, mesDe(hoy))
   const faltaColchon = cuenta.objetivoColchon - cuenta.colchon
@@ -265,23 +267,14 @@ function ElMes({ datos, cuenta, hoy }: { datos: DatosDinero; cuenta: CuentaMes; 
       </Bloque>
 
       <Bloque dibujo="🏦" titulo="Ahorros de cada una">
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-2">
           {cuenta.personas.map((p) => (
-            <li key={p.id} className="flex items-center gap-2">
-              <Avatar id={p.id} nombre={p.nombre} pequeno />
-              <span className="flex-1">
-                <strong>{p.nombre}</strong>
-                {p.reserva > 0 && <span className="block text-xs text-stone-500">de ellos, {dinero(p.reserva)} son su reserva de invierno</span>}
-              </span>
-              <span className="font-semibold">{dinero(p.ahorros)}</span>
-            </li>
+            <AhorrosDe key={p.id} hogarId={hogarId} persona={p} datos={datos} hoy={hoy} />
           ))}
         </ul>
         <p className="text-xs text-stone-500">
-          Calculados (dando por gastadas las bolsas de caprichos).{' '}
-          <button type="button" onClick={() => ir('/dinero/nuevo/ahorros')} className="font-semibold text-marca underline">
-            Poner el saldo real del banco
-          </button>
+          Los calcula la app (dando por gastadas las bolsas de caprichos). Toca ✏️ para poner lo que tenéis de verdad: desde ese
+          día, la cuenta sigue desde ahí. No cuenta el colchón común.
         </p>
       </Bloque>
 
@@ -298,5 +291,90 @@ function ElMes({ datos, cuenta, hoy }: { datos: DatosDinero; cuenta: CuentaMes; 
         ))}
       </nav>
     </>
+  )
+}
+
+// Los ahorros de una persona, con ✏️ para poner lo que tiene de verdad hoy
+// (se guarda como su «saldo real»; si ya lo puso hoy, se cambia ese).
+function AhorrosDe({ hogarId, persona: p, datos, hoy }: { hogarId: string; persona: CuentaPersona; datos: DatosDinero; hoy: string }) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const correcciones = datos.movimientos.filter((m) => m.tipo === 'ahorros' && m.miembro_id === p.id)
+  const ultima = correcciones[correcciones.length - 1]
+  const deHoy = correcciones.find((m) => m.fecha === hoy)
+
+  function abrir() {
+    setTexto(String(Math.max(0, Math.round(p.ahorros * 100) / 100)).replace('.', ','))
+    setError(null)
+    setEditando(true)
+  }
+
+  async function guardar() {
+    if (!supabase) return
+    const importe = leerImporte(texto)
+    if (importe === null || importe < 0) return setError('Escribe una cantidad (por ejemplo, 8.500).')
+    if (importe > 10000000) return setError('Esa cantidad es demasiado grande.')
+    setGuardando(true)
+    setError(null)
+    const { error } = deHoy
+      ? await supabase.from('movimientos_dinero').update({ importe }).eq('id', deHoy.id)
+      : await supabase.from('movimientos_dinero').insert({ hogar_id: hogarId, miembro_id: p.id, tipo: 'ahorros', importe, fecha: hoy })
+    setGuardando(false)
+    if (error) return setError(mensajeDeError(error))
+    setEditando(false)
+    avisarDineroCambiado()
+  }
+
+  return (
+    <li className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <Avatar id={p.id} nombre={p.nombre} pequeno />
+        <span className="flex-1">
+          <strong>{p.nombre}</strong>
+          {p.reserva > 0 && <span className="block text-xs text-stone-500">de ellos, {dinero(p.reserva)} son su reserva de invierno</span>}
+          {ultima && <span className="block text-xs text-stone-500">desde su saldo real del {fechaCorta(ultima.fecha)}</span>}
+        </span>
+        <span className="font-semibold">{dinero(p.ahorros)}</span>
+        {!editando && (
+          <button
+            type="button"
+            onClick={abrir}
+            aria-label={`Cambiar los ahorros de ${p.nombre}`}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm ring-1 ring-stone-200"
+          >
+            ✏️
+          </button>
+        )}
+      </div>
+      {editando && (
+        <div className="flex flex-col gap-2 rounded-xl bg-white p-3 ring-1 ring-stone-200">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-stone-700">¿Cuánto tiene ahorrado {p.nombre} hoy?</span>
+            <span className="relative">
+              <input
+                className={`${campoBase} w-full pr-9 text-lg font-bold`}
+                inputMode="decimal"
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                aria-label={`Ahorros de ${p.nombre} hoy`}
+                autoFocus
+              />
+              <span aria-hidden="true" className="absolute top-1/2 right-3 -translate-y-1/2 text-stone-400">€</span>
+            </span>
+          </label>
+          {error && <p role="alert" className={avisoError}>{error}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={guardar} disabled={guardando} className="flex-1 rounded-full bg-marca px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+              {guardando ? 'Guardando…' : 'Guardar'}
+            </button>
+            <button type="button" onClick={() => setEditando(false)} className="rounded-full px-4 py-2 text-sm font-medium text-stone-600">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
   )
 }
