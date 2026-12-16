@@ -19,10 +19,12 @@ import { avisoError, botonSecundario } from './estilos'
 import { CabeceraPestana } from './CabeceraPestana'
 import { usePublicarResumen } from '../lib/resumenes'
 import { BarraAtajos, Desplegable } from './Piezas'
+import { SeccionDineroMes } from './SeccionDineroMes'
 import { SeccionDocumentos } from './SeccionDocumentos'
 
 type Props = {
   miUserId: string
+  hogarId: string
 }
 
 const SECCIONES: { tipo: TipoVencimiento; id: string; titulo: string; dibujo: string; vacio: string; boton: string }[] = [
@@ -57,8 +59,9 @@ function alMes(v: Vencimiento): number {
   return v.importe && v.frecuencia_meses ? v.importe / v.frecuencia_meses : 0
 }
 
-// Pestaña «Vencimientos»: seguros, suscripciones y documentos.
-export function PantallaVencimientos({ miUserId }: Props) {
+// Pestaña «💶 Dinero» (antes «Vencimientos»): las cuentas de casa, seguros,
+// suscripciones y documentos.
+export function PantallaVencimientos({ miUserId, hogarId }: Props) {
   const nombres = useNombres(miUserId)
   const { miembros } = useMiembros()
   const documentos = useDocumentos()
@@ -95,15 +98,18 @@ export function PantallaVencimientos({ miUserId }: Props) {
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
-      <CabeceraPestana color="vencimientos" titulo="Vencimientos" subtitulo="Seguros, suscripciones y documentos, sin sustos." dibujo="📅" />
+      <CabeceraPestana color="vencimientos" titulo="Dinero" subtitulo="Las cuentas de casa, seguros, suscripciones y papeles." dibujo="💶" />
       <BarraAtajos
-        etiqueta="Ir a una sección de Vencimientos"
+        etiqueta="Ir a una sección de Dinero"
         atajos={[
+          { id: 'dinero-mes', dibujo: '💶', texto: 'Este mes' },
           { id: 'venc-seguros', dibujo: '🛡️', texto: 'Seguros' },
           { id: 'venc-suscripciones', dibujo: '🔁', texto: 'Suscripciones' },
           { id: 'venc-documentos', dibujo: '📂', texto: 'Documentos' },
         ]}
       />
+
+      <SeccionDineroMes hogarId={hogarId} />
 
       {(suscripcionesAlMes > 0 || segurosAlAnio > 0) && (
         <section className="flex gap-3">

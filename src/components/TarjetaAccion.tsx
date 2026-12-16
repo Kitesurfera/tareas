@@ -327,7 +327,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
           )}
           {dia('Caduca (opcional)', b.fecha, 'fecha')}
           {etiqueta('De quién', personas('De todo el hogar', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-40')}
-          <p className="w-full text-xs text-stone-500">Con fecha, os avisará un mes antes. Las fotos o el PDF se añaden luego en Vencimientos → Documentos.</p>
+          <p className="w-full text-xs text-stone-500">Con fecha, os avisará un mes antes. Las fotos o el PDF se añaden luego en Dinero → Documentos.</p>
         </div>
       )}
       {b.destino === 'viaje' && (

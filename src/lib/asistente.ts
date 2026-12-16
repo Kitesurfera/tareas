@@ -185,7 +185,7 @@ export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<R
         titulo: `Suscripciones: ${euros(suscripciones)} al mes · Seguros: ${euros(seguros)} al año`,
         filas: lista.filter((v) => v.importe).map((v) => ({ texto: `${v.tipo === 'seguro' ? '📑' : '💳'} ${v.nombre}`, detalle: `${euros(v.importe!)} ${v.frecuencia_meses === 1 ? 'al mes' : v.frecuencia_meses === 12 ? 'al año' : v.frecuencia_meses ? `cada ${v.frecuencia_meses} meses` : 'una vez'}` })),
         vacio: 'No tenéis seguros ni suscripciones con importe.',
-        enlace: { texto: 'Ver Vencimientos ›', ruta: '/vencimientos' },
+        enlace: { texto: 'Ver Dinero ›', ruta: '/vencimientos' },
       }
     }
 

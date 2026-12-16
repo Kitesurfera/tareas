@@ -82,7 +82,7 @@ export function PantallaDocumento({ id }: { id: string }) {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-3xl lg:px-10 lg:py-10">
       <button type="button" onClick={() => volver('/vencimientos')} className="self-start text-sm font-medium text-marca">
-        ← Vencimientos
+        ← Dinero
       </button>
 
       {error && <p role="alert" className={avisoError}>{error}</p>}
