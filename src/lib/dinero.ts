@@ -529,7 +529,7 @@ export function calcularMeses(d: DatosDinero, hasta: string, hoy: string): Cuent
     }
     // «Una no ha ganado nada y la otra cubre» (queda apuntado, sin deuda).
     const conIngresos = cuentasPersona.filter((_, i) => deIngresos[i] > 0.005)
-    const sinIngresos = cuentasPersona.filter((c, i) => filas[i].limpio <= 0 && deFijo[i] <= 0)
+    const sinIngresos = cuentasPersona.filter((_, i) => filas[i].limpio <= 0 && deFijo[i] <= 0)
     if (total > 0 && conIngresos.length > 0 && sinIngresos.length > 0) {
       avisos.push({
         tipo: 'cubre',
