@@ -294,9 +294,9 @@ function Formulario({ hogarId, datos }: { hogarId: string; datos: DatosDinero })
       <Desplegable id="dinero-aj-gastos" dibujo="🏠" titulo="Gastos de casa previstos" resumen={`${dinero(Math.round(gastoMes + renovaciones))} al mes`} color="vencimientos">
         <div className="mt-3 flex flex-col gap-2">
           {gastos.map((g) => (
-            <div key={g.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-stone-50 p-2.5">
+            <div key={g.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-xl bg-stone-50 p-2.5 sm:grid-cols-[auto_1fr_auto_auto_auto]">
               <select
-                className={`${campoBase} w-14 px-1 py-2 text-center`}
+                className={`${campoBase} w-16 px-2 py-2 text-lg`}
                 value={g.categoria}
                 onChange={(e) => cambiarGasto(g.id, { categoria: e.target.value })}
                 aria-label={`Tipo de ${g.nombre || 'gasto'}`}
@@ -308,20 +308,12 @@ function Formulario({ hogarId, datos }: { hogarId: string; datos: DatosDinero })
                 ))}
               </select>
               <input
-                className={`${campoBase} min-w-0 flex-1 py-2`}
+                className={`${campoBase} min-w-0 py-2`}
                 value={g.nombre}
                 maxLength={40}
                 onChange={(e) => cambiarGasto(g.id, { nombre: e.target.value })}
                 aria-label="Nombre del gasto"
               />
-              <CampoEuros valor={g.importe} onCambio={(n) => cambiarGasto(g.id, { importe: n })} etiqueta={`Importe de ${g.nombre || 'gasto'}`} ancho="w-24" />
-              <select className={`${campoBase} py-2`} value={g.cada} onChange={(e) => cambiarGasto(g.id, { cada: e.target.value as Cada })} aria-label={`Cada cuánto: ${g.nombre}`}>
-                {CADA.map((c) => (
-                  <option key={c.valor} value={c.valor}>
-                    {c.texto}
-                  </option>
-                ))}
-              </select>
               <button
                 type="button"
                 onClick={() => {
@@ -329,11 +321,22 @@ function Formulario({ hogarId, datos }: { hogarId: string; datos: DatosDinero })
                   if (!g.nuevo) setBorrados((b) => [...b, g.id])
                 }}
                 aria-label={`Quitar ${g.nombre}`}
-                className="px-1 text-lg text-stone-400"
+                className="px-2 text-xl text-stone-400 sm:order-last"
               >
                 ×
               </button>
-              {g.cada !== 'mes' && g.importe > 0 && <span className="w-full text-right text-xs text-stone-500">≈ {dinero(Math.round(alMes(g) * 100) / 100)} al mes</span>}
+              {/* En el móvil, importe y cada cuánto en la segunda línea */}
+              <span className="col-span-3 flex items-center gap-2 sm:col-span-1">
+                <CampoEuros valor={g.importe} onCambio={(n) => cambiarGasto(g.id, { importe: n })} etiqueta={`Importe de ${g.nombre || 'gasto'}`} ancho="w-28" />
+                <select className={`${campoBase} flex-1 py-2`} value={g.cada} onChange={(e) => cambiarGasto(g.id, { cada: e.target.value as Cada })} aria-label={`Cada cuánto: ${g.nombre}`}>
+                  {CADA.map((c) => (
+                    <option key={c.valor} value={c.valor}>
+                      {c.texto}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              {g.cada !== 'mes' && g.importe > 0 && <span className="col-span-3 text-right text-xs text-stone-500 sm:col-span-5">≈ {dinero(Math.round(alMes(g) * 100) / 100)} al mes</span>}
             </div>
           ))}
           <button

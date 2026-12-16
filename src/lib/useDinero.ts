@@ -44,7 +44,8 @@ export function useDinero(): EstadoDinero & { recargar: () => void } {
       if (!vigente) return
       if (faltaLaTabla(ajustes.error)) return setEstado({ estado: 'falta-sql' })
       if (ajustes.error) return setEstado({ estado: 'error', mensaje: mensajeDeError(ajustes.error) })
-      if (!ajustes.data) return setEstado({ estado: 'sin-empezar' })
+      const filaAjustes = (Array.isArray(ajustes.data) ? ajustes.data[0] : ajustes.data) as Record<string, unknown> | undefined | null
+      if (!filaAjustes) return setEstado({ estado: 'sin-empezar' })
       const [perfiles, previstos, presupuesto, movimientos, vencimientos] = await Promise.all([
         cliente.from('perfiles_dinero').select('*'),
         cliente.from('previstos_dinero').select('*'),
@@ -55,7 +56,7 @@ export function useDinero(): EstadoDinero & { recargar: () => void } {
       if (!vigente) return
       const fallo = perfiles.error ?? previstos.error ?? presupuesto.error ?? movimientos.error ?? vencimientos.error
       if (fallo) return setEstado({ estado: 'error', mensaje: mensajeDeError(fallo) })
-      const a = ajustes.data as Record<string, unknown>
+      const a = filaAjustes
       const datos: DatosDinero = {
         ajustes: {
           hogar_id: String(a.hogar_id),

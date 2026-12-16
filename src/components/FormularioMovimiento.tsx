@@ -301,10 +301,10 @@ function Formulario({
             <p className="text-sm font-semibold text-vencimientos-tinta">Así se reparte</p>
             {(
               [
-                ['casa', '🏠', 'Gastos de casa'],
-                ['colchon', '🐷', 'Colchón (y si está lleno, tus ahorros)'],
+                ['casa', '🏠', 'Casa'],
+                ['colchon', '🐷', 'Colchón *'],
                 ['comun', '🎈', 'Bolsa común'],
-                ['personal', '🎁', 'Tu bolsa personal'],
+                ['personal', '🎁', 'Su bolsa'],
               ] as const
             ).map(([clave, dibujo, texto]) => (
               <div key={clave} className="flex items-center gap-2 text-sm">
@@ -321,11 +321,12 @@ function Formulario({
                   aria-label={`${texto}: porcentaje`}
                 />
                 <span className="w-3 text-stone-500">%</span>
-                <strong className="w-24 text-right">
+                <strong className="w-20 text-right">
                   {vistaReparto ? dinero(clave === 'colchon' ? vistaReparto.colchon + vistaReparto.ahorros : vistaReparto[clave]) : '—'}
                 </strong>
               </div>
             ))}
+            <p className="text-xs text-stone-500">* Cuando el colchón está lleno, esa parte se queda en sus ahorros.</p>
             {sumaReparto !== 100 && <p className="text-sm font-medium text-red-700">Suman {sumaReparto} %: tienen que sumar 100.</p>}
             {vistaReparto && vistaReparto.ahorros > 0 && (
               <p className="text-xs text-stone-600">

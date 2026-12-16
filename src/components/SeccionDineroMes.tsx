@@ -152,7 +152,7 @@ function ElMes({ datos, cuenta, hoy }: { datos: DatosDinero; cuenta: CuentaMes; 
         </ul>
       )}
 
-      <Bloque dibujo="🏠" titulo="Gastos de casa" derecha={`${dinero(cuenta.gastosCasa)} de ${dinero(cuenta.gastosPrevistos)}`}>
+      <Bloque dibujo="🏠" titulo="Gastos de casa" derecha={`${dinero(cuenta.gastosCasa)} de ${dinero(Math.round(cuenta.gastosPrevistos))}`}>
         <Barra valor={cuenta.gastosPrevistos > 0 ? cuenta.gastosCasa / cuenta.gastosPrevistos : 0} color="bg-vencimientos-tinta" />
         {/* La parte de cada una, en una barra de colores */}
         {cuenta.gastosCasa > 0 && (
@@ -219,12 +219,16 @@ function ElMes({ datos, cuenta, hoy }: { datos: DatosDinero; cuenta: CuentaMes; 
         </div>
         <ul className="flex flex-col gap-1">
           {cuenta.personas.map((p) => (
-            <li key={p.id} className="flex items-center gap-2">
+            <li key={p.id} className="flex items-start gap-2">
               <Avatar id={p.id} nombre={p.nombre} pequeno />
               <span className="flex-1">
                 Bolsa de {p.nombre}: <strong>{dinero(p.bolsaPersonal)}</strong>
+                {p.limpio > 0 && (
+                  <span className="block text-xs text-stone-500">
+                    En caprichos puede gastar hasta un {porcentaje(p.porcentajeCaprichos)} de lo que ha ganado ({dinero(Math.round(p.caprichosMax))}) sin tocar el colchón.
+                  </span>
+                )}
               </span>
-              {p.limpio > 0 && <span className="text-xs text-stone-500">hasta un {porcentaje(p.porcentajeCaprichos)} sin tocar el colchón</span>}
             </li>
           ))}
         </ul>
@@ -237,12 +241,19 @@ function ElMes({ datos, cuenta, hoy }: { datos: DatosDinero; cuenta: CuentaMes; 
         </p>
         <ul className="flex flex-col gap-1">
           {colchonPersonas.map((p) => (
-            <li key={p.id} className="flex items-center gap-2">
+            <li key={p.id} className="flex items-start gap-2">
               <Avatar id={p.id} nombre={p.nombre} pequeno />
               <span className="flex-1">
-                {p.nombre} ha puesto {dinero(p.puesto)} de su parte ({dinero(p.suParte)})
+                <span className="flex justify-between gap-2">
+                  <strong>{p.nombre}</strong>
+                  <span className={p.falta > 0.5 ? 'text-stone-600' : 'font-medium text-marca'}>
+                    {p.falta > 0.5 ? `le faltan ${dinero(Math.round(p.falta))}` : p.falta < -0.5 ? `le sobran ${dinero(Math.round(-p.falta))}` : '✅ lo suyo'}
+                  </span>
+                </span>
+                <span className="block text-xs text-stone-500">
+                  ha puesto {dinero(Math.round(p.puesto))} de su parte, {dinero(Math.round(p.suParte))}
+                </span>
               </span>
-              <span className={`text-xs ${p.falta > 0.5 ? 'text-stone-500' : 'text-marca'}`}>{p.falta > 0.5 ? `faltan ${dinero(p.falta)}` : p.falta < -0.5 ? `sobran ${dinero(-p.falta)}` : '✅'}</span>
             </li>
           ))}
         </ul>
