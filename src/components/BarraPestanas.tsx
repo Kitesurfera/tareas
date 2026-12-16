@@ -11,7 +11,7 @@ const PESTANAS: { valor: Pestana; texto: string; dibujo: string; ruta: string; a
   { valor: 'tareas', texto: 'Tareas', dibujo: '📝', ruta: '/tareas', activa: 'bg-tareas text-tareas-tinta' },
   { valor: 'casa', texto: 'Casa', dibujo: '🧹', ruta: '/casa', activa: 'bg-casa text-casa-tinta' },
   { valor: 'planes', texto: 'Planes', dibujo: '🎲', ruta: '/planes', activa: 'bg-planes text-planes-tinta' },
-  { valor: 'vencimientos', texto: 'Vencimientos', dibujo: '📅', ruta: '/vencimientos', activa: 'bg-vencimientos text-vencimientos-tinta' },
+  { valor: 'vencimientos', texto: 'Dinero', dibujo: '💶', ruta: '/vencimientos', activa: 'bg-vencimientos text-vencimientos-tinta' },
 ]
 
 // Lo que no es una pestaña pero está a mano en el menú del ordenador.
@@ -31,7 +31,7 @@ function seccionDe(ruta: string): string {
   const primera = ruta.split('/').filter(Boolean)[0] ?? ''
   if (primera === '' || primera === 'mascotas' || primera === 'tratamientos' || primera === 'semana') return 'inicio'
   if (primera === 'cuidados') return 'casa'
-  if (primera === 'documentos') return 'vencimientos'
+  if (primera === 'documentos' || primera === 'dinero') return 'vencimientos'
   if (primera === 'ver') return 'planes'
   if (primera === 'regalos' || primera === 'plantillas' || primera === 'preparativos') return 'tareas'
   return primera

@@ -14,7 +14,7 @@ type Props = {
   vencimientos: Vencimiento[] | null
 }
 
-// En la pestaña Vencimientos: «📂 Documentos» (pólizas, ITV, DNI…).
+// En la pestaña Dinero (antes Vencimientos): «📂 Documentos» (pólizas, ITV, DNI…).
 // Primero los que caducan pronto o ya caducaron; luego, por orden alfabético.
 export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Props) {
   const [filtro, setFiltro] = useState<TipoDocumento | null>(null)
