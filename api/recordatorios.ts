@@ -3,7 +3,8 @@
 // - el aviso diario, a la hora que eligió su dueña (8:00 si no eligió
 //   nada): lo que le toca hoy o va atrasado, los planes y las fechas
 //   especiales del día;
-// - el de la tarde, si lo pidió: lo que le queda de hoy.
+// - el de la tarde, si lo pidió: lo que le queda de hoy;
+// - el día 1, el de las cuentas (💶), si aún no ha puesto lo que ganó.
 // Nada si es uno de sus días sin aviso o los tiene en pausa (⏰ Avisos a
 // tu medida, api/_lib/horarios.ts), ni si no hay nada pendiente.
 //
@@ -12,15 +13,16 @@
 // una llamada por cada hora (en verano y en invierno) y cada aviso tiene
 // una segunda oportunidad a la hora siguiente. Nadie recibe el mismo aviso
 // dos veces: avisos_push apunta el día del último de la mañana
-// (ultimo_envio) y del último de la tarde (ultimo_aviso_tarde).
+// (ultimo_envio), del último de la tarde (ultimo_aviso_tarde) y del último
+// de las cuentas (ultimo_aviso_dinero).
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ahoraEnEspana, enviar, supabaseServidor, textoResumen, type Aviso } from './_lib/avisos.js'
-import { ajustesPorMovil, tocaAviso, type Turno } from './_lib/horarios.js'
+import { ahoraEnEspana, avisoDelDinero, enviar, supabaseServidor, textoResumen, type Aviso } from './_lib/avisos.js'
+import { ajustesPorMovil, tocaAviso, tocaDinero, type Turno } from './_lib/horarios.js'
 
 type Fila = { aviso_id: string; endpoint: string; p256dh: string; auth: string; titulos: string[]; total: number }
 type Cuentas = { moviles: number; enviados: number; borrados: number; fallidos: number; error?: boolean }
 
-const TURNOS: Record<Turno, { funcion: string; columna: string; aviso: (fila: Fila, dia: string) => Aviso }> = {
+const TURNOS: Record<Turno | 'dinero', { funcion: string; columna: string; aviso: (fila: Fila, dia: string) => Aviso }> = {
   manana: {
     funcion: 'recordatorios_del_dia',
     columna: 'ultimo_envio',
@@ -41,9 +43,10 @@ const TURNOS: Record<Turno, { funcion: string; columna: string; aviso: (fila: Fi
       tag: `tarde-${dia}`,
     }),
   },
+  dinero: { funcion: 'aviso_de_las_cuentas', columna: 'ultimo_aviso_dinero', aviso: (_, dia) => avisoDelDinero(dia) },
 }
 
-async function mandar(supabase: SupabaseClient, turno: Turno, dia: string, moviles: Set<string>): Promise<Cuentas> {
+async function mandar(supabase: SupabaseClient, turno: Turno | 'dinero', dia: string, moviles: Set<string>): Promise<Cuentas> {
   const cuentas: Cuentas = { moviles: moviles.size, enviados: 0, borrados: 0, fallidos: 0 }
   if (moviles.size === 0) return cuentas
   const { funcion, columna, aviso } = TURNOS[turno]
@@ -92,9 +95,13 @@ export async function GET(request: Request): Promise<Response> {
   const manana = await mandar(supabase, 'manana', dia, quienes('manana'))
   const tarde = await mandar(supabase, 'tarde', dia, quienes('tarde'))
 
+  // El día 1, las cuentas. Va aparte: si falla (por ejemplo, porque falta
+  // ejecutar su SQL), los demás avisos salen igual.
+  const dinero = await mandar(supabase, 'dinero', dia, new Set([...porMovil].filter(([, a]) => tocaDinero(a, dia, hora)).map(([id]) => id)))
+
   // En el registro solo se apuntan números, nunca datos de nadie (se ve en
   // Vercel → Schedules → Cron Jobs → View Logs).
-  console.log('Avisos', { horaEnEspana: hora, manana, tarde })
-  const status = manana.error || tarde.error ? 500 : 200
-  return Response.json({ dia, horaEnEspana: hora, manana, tarde }, { status })
+  console.log('Avisos', { horaEnEspana: hora, manana, tarde, dinero })
+  const status = manana.error || tarde.error || dinero.error ? 500 : 200
+  return Response.json({ dia, horaEnEspana: hora, manana, tarde, dinero }, { status })
 }

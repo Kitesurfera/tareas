@@ -1,416 +1,325 @@
-import { Fragment, useState } from 'react'
-import {
-  alMes,
-  CATEGORIAS_CASA,
-  dinero,
-  leerImporte,
-  presupuestoMensual,
-  renovacionesAlMes,
-  type Cada,
-  type DatosDinero,
-  type GastoPrevisto,
-  type PerfilDinero,
-  type PrevistoDinero,
-} from '../lib/dinero'
+import { useState, type ReactNode } from 'react'
+import { probarAviso } from '../lib/avisos'
+import { comoTexto, conMayuscula, dinero, leerImporte, mesDe, mesDeLasCuentas, nombreMes, nombreMesConAnio, numeroMes, sumarAlMes, type Correccion, type CuentaMes, type DatosDinero } from '../lib/dinero'
 import { mensajeDeError } from '../lib/errores'
+import { hoyComoTexto } from '../lib/fechas'
 import { volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
-import { avisarDineroCambiado, useDinero } from '../lib/useDinero'
+import { avisarDineroCambiado, cuentasHastaHoy, FALTA_SQL, mesParaEmpezar, useDinero, type EstadoDinero } from '../lib/useDinero'
 import { avisoError, botonPrincipal, botonSecundario, campoBase, estiloChip } from './estilos'
-import { Avatar, Desplegable } from './Piezas'
+import { CampoEuros, IngresosDelMes } from './IngresosDelMes'
+import { Avatar } from './Piezas'
 
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
-const CADA: { valor: Cada; texto: string }[] = [
-  { valor: 'semana', texto: 'a la semana' },
-  { valor: 'mes', texto: 'al mes' },
-  { valor: 'trimestre', texto: 'al trimestre' },
-  { valor: 'anio', texto: 'al año' },
-]
+const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
-// Un campo de euros que deja escribir «1.500» o «52,30» (y avisa si no se entiende).
-function CampoEuros({ valor, onCambio, etiqueta, ancho = 'w-28' }: { valor: number; onCambio: (n: number) => void; etiqueta: string; ancho?: string }) {
-  const [texto, setTexto] = useState(valor ? String(valor).replace('.', ',') : '')
-  const malo = texto.trim() !== '' && (leerImporte(texto) === null || (leerImporte(texto) ?? 0) < 0)
-  return (
-    <span className={`relative inline-block ${ancho}`}>
-      <input
-        className={`${campoBase} w-full py-2 pr-7 text-right ${malo ? 'border-red-400' : ''}`}
-        inputMode="decimal"
-        value={texto}
-        placeholder="0"
-        aria-label={etiqueta}
-        aria-invalid={malo}
-        onChange={(e) => {
-          setTexto(e.target.value)
-          const n = leerImporte(e.target.value)
-          onCambio(n !== null && n >= 0 ? n : 0)
-        }}
-      />
-      <span aria-hidden="true" className="absolute top-1/2 right-2.5 -translate-y-1/2 text-stone-400">€</span>
-    </span>
-  )
-}
+type Listo = Extract<EstadoDinero, { estado: 'listo' }>
 
-function CampoNumero({ valor, onCambio, etiqueta, min = 0, max = 100, paso = 1 }: { valor: number; onCambio: (n: number) => void; etiqueta: string; min?: number; max?: number; paso?: number }) {
-  return (
-    <input
-      type="number"
-      inputMode="decimal"
-      min={min}
-      max={max}
-      step={paso}
-      className={`${campoBase} w-20 py-2 text-center`}
-      value={Number.isFinite(valor) ? valor : ''}
-      aria-label={etiqueta}
-      onChange={(e) => onCambio(Math.max(min, Math.min(max, e.target.valueAsNumber || 0)))}
-    />
-  )
-}
-
-type GastoEditable = GastoPrevisto & { nuevo?: boolean }
-
-// #/dinero/ajustes: todo lo que se puede cambiar del dinero.
+// #/dinero/ajustes: todo lo que se puede cambiar del dinero, los ahorros de
+// cada una y los meses anteriores.
 export function PantallaAjustesDinero({ hogarId }: { hogarId: string }) {
-  const dineroHogar = useDinero()
-  if (dineroHogar.estado === 'cargando') return <Aviso texto="Cargando…" />
-  if (dineroHogar.estado === 'error') return <Aviso texto={dineroHogar.mensaje} />
-  if (dineroHogar.estado === 'falta-sql') return <Aviso texto="Falta ejecutar en Supabase el SQL del dinero (20261216100000_dinero.sql)." />
-  if (dineroHogar.estado === 'sin-empezar') return <Aviso texto="Primero empieza las cuentas en la pestaña Dinero." />
-  return <Formulario hogarId={hogarId} datos={dineroHogar.datos} />
-}
-
-function Aviso({ texto }: { texto: string }) {
+  const cuentas = useDinero()
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md items-center justify-center px-5 text-center text-stone-500 md:max-w-2xl md:px-6 lg:max-w-xl lg:px-10">
-      {texto}
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-3xl lg:px-10">
+      <header>
+        <button type="button" onClick={() => volver('/vencimientos')} className="mb-3 text-sm font-medium text-marca">
+          ← Dinero
+        </button>
+        <h1 className="text-2xl font-bold">⚙️ Ajustes y resumen</h1>
+      </header>
+      {cuentas.estado === 'cargando' && <p className="text-stone-500">Cargando…</p>}
+      {cuentas.estado === 'error' && <p role="alert" className={avisoError}>{cuentas.mensaje}</p>}
+      {cuentas.estado === 'falta-sql' && <p role="alert" className={avisoError}>{FALTA_SQL}</p>}
+      {cuentas.estado === 'listo' && <Formulario hogarId={hogarId} cuentas={cuentas} />}
+      {cuentas.estado === 'listo' && cuentas.empezado && (
+        <>
+          <MesesAnteriores hogarId={hogarId} datos={cuentas.datos} />
+          <ProbarAviso />
+        </>
+      )}
     </main>
   )
 }
 
-function Formulario({ hogarId, datos }: { hogarId: string; datos: DatosDinero }) {
-  const [ajustes, setAjustes] = useState(datos.ajustes)
-  const perfilDe = (id: string): PerfilDinero =>
-    datos.perfiles.find((p) => p.miembro_id === id) ?? { miembro_id: id, ahorros_iniciales: 0, porcentaje_personal: 10, aportacion_invierno: null, meses_verano: [] }
-  const [perfiles, setPerfiles] = useState<PerfilDinero[]>(() => datos.personas.map((p) => perfilDe(p.id)))
-  const previstoDe = (id: string, mes: number): PrevistoDinero =>
-    datos.previstos.find((x) => x.miembro_id === id && x.mes === mes) ?? { miembro_id: id, mes, ingresos: 0, gastos_trabajo: 0 }
-  const [previstos, setPrevistos] = useState<PrevistoDinero[]>(() => datos.personas.flatMap((p) => Array.from({ length: 12 }, (_, i) => previstoDe(p.id, i + 1))))
-  const [gastos, setGastos] = useState<GastoEditable[]>(datos.presupuesto)
-  const [borrados, setBorrados] = useState<string[]>([])
-  const [persona, setPersona] = useState(datos.personas[0]?.id ?? '')
+function Tarjeta({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="tarjeta flex flex-col gap-4">
+      <h2 className="text-lg font-bold">{titulo}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Linea({ texto, nota, children }: { texto: string; nota?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="font-medium">{texto}</span>
+        {nota && <span className="block text-xs text-stone-500">{nota}</span>}
+      </span>
+      {children}
+    </div>
+  )
+}
+
+type PersonaEditable = { ahorros: string; conReserva: boolean; pct: string; verano: number[]; reserva: string }
+
+function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
+  const { datos, empezado, existe, ahorrosDeAntes } = cuentas
+  const hoy = hoyComoTexto()
+  // Lo que calcula la app ahora mismo (al empezar, cero).
+  const ahora = empezado ? cuentasHastaHoy(datos, hoy).ahora : null
+  const [antes] = useState(() => ({
+    colchon: ahora ? comoTexto(ahora.colchon) : '',
+    personas: Object.fromEntries(
+      datos.personas.map((p): [string, PersonaEditable] => {
+        const perfil = datos.perfiles.find((x) => x.miembro_id === p.id)
+        return [
+          p.id,
+          {
+            ahorros: ahora ? comoTexto(ahora.ahorros[p.id]) : ahorrosDeAntes[p.id] ? comoTexto(ahorrosDeAntes[p.id]) : '',
+            conReserva: (perfil?.porcentaje_reserva ?? 0) > 0,
+            pct: String(perfil?.porcentaje_reserva || 25),
+            verano: perfil?.meses_verano.length ? perfil.meses_verano : [6, 7, 8, 9],
+            reserva: ahora ? comoTexto(ahora.reservas[p.id]) : '',
+          },
+        ]
+      }),
+    ),
+  }))
+  const [casa, setCasa] = useState(empezado ? comoTexto(datos.ajustes.gasto_casa) : '')
+  const [mesesColchon, setMesesColchon] = useState(comoTexto(datos.ajustes.meses_colchon))
+  const [bolsa, setBolsa] = useState(comoTexto(datos.ajustes.bolsa_comun))
+  const [colchon, setColchon] = useState(antes.colchon)
+  const [personas, setPersonas] = useState(antes.personas)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const sumaReparto = ajustes.reparto_casa + ajustes.reparto_colchon + ajustes.reparto_comun + ajustes.reparto_personal
-  const gastoMes = presupuestoMensual(gastos)
-  const renovaciones = renovacionesAlMes(datos.renovaciones)
-  const objetivo = ajustes.meses_colchon * (gastoMes + renovaciones)
-  const cambiarPerfil = (id: string, cambios: Partial<PerfilDinero>) => setPerfiles((lista) => lista.map((p) => (p.miembro_id === id ? { ...p, ...cambios } : p)))
-  const cambiarPrevisto = (id: string, mes: number, cambios: Partial<PrevistoDinero>) =>
-    setPrevistos((lista) => lista.map((x) => (x.miembro_id === id && x.mes === mes ? { ...x, ...cambios } : x)))
-  const cambiarGasto = (id: string, cambios: Partial<GastoEditable>) => setGastos((lista) => lista.map((g) => (g.id === id ? { ...g, ...cambios } : g)))
+  const cambiar = (id: string, cambios: Partial<PersonaEditable>) => setPersonas((todas) => ({ ...todas, [id]: { ...todas[id], ...cambios } }))
+  const objetivo = Math.round((leerImporte(casa) ?? 0) * (leerImporte(mesesColchon) ?? 0))
 
   async function guardar() {
     if (!supabase) return
-    if (sumaReparto !== 100) return setError(`El reparto de los ingresos extra tiene que sumar 100 % (ahora suma ${sumaReparto} %).`)
-    for (const p of perfiles) {
-      const conReserva = p.aportacion_invierno !== null
-      if (conReserva && (p.meses_verano.length === 0 || p.meses_verano.length === 12)) {
-        const nombre = datos.personas.find((x) => x.id === p.miembro_id)?.nombre
-        return setError(`Elige los meses de verano de ${nombre} (entre 1 y 11) o quita su reserva de invierno.`)
-      }
+    const cliente = supabase
+    const gasto_casa = leerImporte(casa)
+    const meses_colchon = leerImporte(mesesColchon)
+    const bolsa_comun = leerImporte(bolsa || '0')
+    if (gasto_casa === null || gasto_casa <= 0 || gasto_casa > 1000000) return setError('Pon lo que cuesta la casa al mes.')
+    if (meses_colchon === null || meses_colchon < 0 || meses_colchon > 24) return setError('El colchón puede ser de 0 a 24 meses.')
+    if (bolsa_comun === null || bolsa_comun < 0 || bolsa_comun > 100000) return setError('Revisa la bolsa de caprichos.')
+
+    // Lo que hay de verdad: se apunta la diferencia con lo calculado.
+    const empieza = empezado ? mesDe(datos.ajustes.empieza) : mesParaEmpezar(hoy)
+    // Si las cuentas aún no han empezado, se apunta en el mes de ahora: así
+    // vale igual aunque luego se empiece antes.
+    const delCalendario = mesDeLasCuentas(hoy)
+    const mes = ahora && ahora.mes < delCalendario ? ahora.mes : delCalendario
+    // Se compara con lo que saldrá con los ajustes nuevos: si a la vez cambia
+    // el gasto de casa, las cuentas de este mes también cambian.
+    const perfiles = datos.personas.map((p) => {
+      const x = personas[p.id]
+      return { miembro_id: p.id, porcentaje_reserva: x.conReserva ? Number(x.pct) || 0 : 0, meses_verano: x.conReserva ? x.verano : [] }
+    })
+    const delMes = { gasto_casa, meses_colchon, bolsa_comun }
+    const saldra = empezado
+      ? cuentasHastaHoy(
+          {
+            ...datos,
+            ajustes: { ...datos.ajustes, ...delMes },
+            perfiles,
+            meses: Object.fromEntries(Object.entries(datos.meses).map(([m, a]) => [m, m >= delCalendario ? delMes : a])),
+            ingresos: datos.ingresos.map((i) => {
+              const perfil = perfiles.find((x) => x.miembro_id === i.miembro_id)
+              return i.mes < delCalendario || !perfil ? i : { ...i, porcentaje_reserva: perfil.meses_verano.includes(numeroMes(i.mes)) ? perfil.porcentaje_reserva : 0 }
+            }),
+          },
+          hoy,
+        ).ahora
+      : null
+    const correcciones: Correccion[] = []
+    const comparar = (que: Correccion['que'], miembro_id: string | null, nuevo: string, viejo: string, calculado: number, nombre: string): string | null => {
+      if (empezado && nuevo === viejo) return null
+      const n = leerImporte(nuevo || '0')
+      if (n === null || n < 0 || n > 10000000) return `Revisa ${nombre}.`
+      const importe = Math.round((n - calculado) * 100) / 100
+      if (importe !== 0) correcciones.push({ que, miembro_id, mes, antes: !ahora?.completo, importe })
+      return null
     }
-    if (gastos.some((g) => !g.nombre.trim())) return setError('Cada gasto de casa necesita un nombre.')
+    let fallo = comparar('colchon', null, colchon, antes.colchon, saldra?.colchon ?? 0, 'lo que hay en el colchón')
+    for (const p of datos.personas) {
+      const x = personas[p.id]
+      const pct = Number(x.pct)
+      fallo ??= comparar('ahorros', p.id, x.ahorros, antes.personas[p.id].ahorros, saldra?.ahorros[p.id] ?? 0, `los ahorros de ${p.nombre}`)
+      fallo ??= comparar('reserva', p.id, x.reserva, antes.personas[p.id].reserva, saldra?.reservas[p.id] ?? 0, `la reserva de ${p.nombre}`)
+      if (x.conReserva && !(Number.isInteger(pct) && pct >= 1 && pct <= 100)) fallo ??= `El % de la reserva de ${p.nombre} va de 1 a 100.`
+      if (x.conReserva && (x.verano.length === 0 || x.verano.length === 12)) fallo ??= `Elige los meses en los que ${p.nombre} aparta (de 1 a 11).`
+    }
+    if (fallo) return setError(fallo)
+
     setGuardando(true)
     setError(null)
-    const cliente = supabase
-    const peticiones: PromiseLike<{ error: { message?: string } | null }>[] = []
-    peticiones.push(
-      cliente
-        .from('ajustes_dinero')
-        .update({
-          empieza: ajustes.empieza,
-          meses_colchon: ajustes.meses_colchon,
-          bolsa_comun: ajustes.bolsa_comun,
-          reparto_casa: ajustes.reparto_casa,
-          reparto_colchon: ajustes.reparto_colchon,
-          reparto_comun: ajustes.reparto_comun,
-          reparto_personal: ajustes.reparto_personal,
-          actualizado_en: new Date().toISOString(),
-        })
-        .eq('hogar_id', hogarId),
-    )
-    for (const p of perfiles) {
-      const cambios = {
-        ahorros_iniciales: p.ahorros_iniciales,
-        porcentaje_personal: p.porcentaje_personal,
-        aportacion_invierno: p.aportacion_invierno,
-        meses_verano: p.aportacion_invierno !== null ? [...p.meses_verano].sort((a, b) => a - b) : [],
-      }
-      const existe = datos.perfiles.some((x) => x.miembro_id === p.miembro_id)
-      peticiones.push(
-        existe
-          ? cliente.from('perfiles_dinero').update(cambios).eq('miembro_id', p.miembro_id)
-          : cliente.from('perfiles_dinero').insert({ miembro_id: p.miembro_id, hogar_id: hogarId, ...cambios }),
-      )
+    // Primero cada persona y lo que hay; lo último, el gasto de casa: hasta
+    // entonces las cuentas no han empezado, y si algo falla se puede repetir.
+    for (const { miembro_id, ...perfil } of perfiles) {
+      const { error } = datos.perfiles.some((y) => y.miembro_id === miembro_id)
+        ? await cliente.from('perfiles_dinero').update(perfil).eq('miembro_id', miembro_id)
+        : await cliente.from('perfiles_dinero').insert({ hogar_id: hogarId, miembro_id, ...perfil })
+      if (error) return fallar(error)
     }
-    for (const x of previstos) {
-      const antes = datos.previstos.find((y) => y.miembro_id === x.miembro_id && y.mes === x.mes)
-      if (antes && antes.ingresos === x.ingresos && antes.gastos_trabajo === x.gastos_trabajo) continue
-      peticiones.push(
-        antes
-          ? cliente.from('previstos_dinero').update({ ingresos: x.ingresos, gastos_trabajo: x.gastos_trabajo }).eq('miembro_id', x.miembro_id).eq('mes', x.mes)
-          : cliente.from('previstos_dinero').insert({ ...x, hogar_id: hogarId }),
-      )
+    if (!empezado) {
+      const { error } = await cliente.from('correcciones_dinero').delete().eq('hogar_id', hogarId)
+      if (error) return fallar(error)
     }
-    gastos.forEach((g, i) => {
-      const fila = { nombre: g.nombre.trim(), categoria: g.categoria, importe: g.importe, cada: g.cada, orden: i }
-      peticiones.push(g.nuevo ? cliente.from('presupuesto_casa').insert({ hogar_id: hogarId, ...fila }) : cliente.from('presupuesto_casa').update(fila).eq('id', g.id))
-    })
-    if (borrados.length > 0) peticiones.push(cliente.from('presupuesto_casa').delete().in('id', borrados))
-
-    const resultados = await Promise.all(peticiones)
-    setGuardando(false)
-    const fallo = resultados.find((r) => r.error)?.error
-    if (fallo) return setError(mensajeDeError(fallo))
+    if (correcciones.length > 0) {
+      const { error } = await cliente.from('correcciones_dinero').insert(correcciones.map((c) => ({ ...c, mes: `${c.mes}-01`, hogar_id: hogarId })))
+      if (error) return fallar(error)
+    }
+    const ajustes = { gasto_casa, meses_colchon, bolsa_comun, empieza: `${empieza}-01` }
+    const { error } = existe
+      ? await cliente.from('ajustes_dinero').update(ajustes).eq('hogar_id', hogarId)
+      : await cliente.from('ajustes_dinero').insert({ hogar_id: hogarId, ...ajustes })
+    if (error) return fallar(error)
     avisarDineroCambiado()
-    // De vuelta a Dinero (que se recarga con lo guardado).
     volver('/vencimientos')
   }
 
-  const previstosPersona = previstos.filter((x) => x.miembro_id === persona)
-  const anual = previstosPersona.reduce((s, x) => ({ ingresos: s.ingresos + x.ingresos, trabajo: s.trabajo + x.gastos_trabajo }), { ingresos: 0, trabajo: 0 })
+  function fallar(e: Parameters<typeof mensajeDeError>[0]) {
+    setGuardando(false)
+    setError(mensajeDeError(e))
+    // Por si una parte sí se guardó: que no se apunte dos veces.
+    avisarDineroCambiado()
+  }
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 pb-28 md:max-w-2xl md:px-6 lg:max-w-3xl lg:px-10 lg:py-10">
-      <button type="button" onClick={() => volver('/vencimientos')} className="self-start text-sm font-medium text-marca">
-        ← Dinero
-      </button>
-      <h1 className="text-2xl font-extrabold text-vencimientos-tinta">⚙️ Ajustes del dinero</h1>
-      <p className="-mt-3 text-sm text-stone-600">Todo se puede cambiar cuando queráis. Los cambios cuentan para las dos.</p>
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void guardar()
+      }}
+    >
+      <Tarjeta titulo="🏠 Casa, colchón y caprichos">
+        <Linea texto="Gasto de casa al mes" nota="Todo junto, con seguros y suscripciones.">
+          <CampoEuros etiqueta="Gasto de casa al mes" texto={casa} onCambio={setCasa} />
+        </Linea>
+        <Linea texto="Meses de colchón" nota={`Objetivo: ${dinero(objetivo)}`}>
+          <input className={`${campoBase} w-20 py-2 text-center`} inputMode="decimal" aria-label="Meses de colchón" value={mesesColchon} onChange={(e) => setMesesColchon(e.target.value)} />
+        </Linea>
+        <Linea texto="Hay ahora en el colchón">
+          <CampoEuros etiqueta="Hay ahora en el colchón" texto={colchon} onCambio={setColchon} />
+        </Linea>
+        <Linea texto="Caprichos al mes" nota="El máximo de la bolsa común.">
+          <CampoEuros etiqueta="Caprichos al mes" texto={bolsa} onCambio={setBolsa} />
+        </Linea>
+      </Tarjeta>
 
-      {/* 👥 Cada una */}
-      <Desplegable id="dinero-aj-personas" dibujo="👥" titulo="Cada una" resumen="Ahorros, bolsa personal y reserva de invierno" color="vencimientos">
-        <div className="mt-3 flex flex-col gap-4">
-          {datos.personas.map((pers) => {
-            const p = perfiles.find((x) => x.miembro_id === pers.id)!
-            const conReserva = p.aportacion_invierno !== null
-            const verano = p.meses_verano.length
-            const apartar = conReserva && verano > 0 && verano < 12 ? ((p.aportacion_invierno ?? 0) * (12 - verano)) / verano : 0
-            return (
-              <section key={pers.id} className="flex flex-col gap-3 rounded-2xl bg-stone-50 p-4">
-                <h3 className="flex items-center gap-2 font-semibold">
-                  <Avatar id={pers.id} nombre={pers.nombre} pequeno /> {pers.nombre}
-                </h3>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  <span>🏦 Ahorros al empezar las cuentas</span>
-                  <CampoEuros valor={p.ahorros_iniciales} onCambio={(n) => cambiarPerfil(pers.id, { ahorros_iniciales: n })} etiqueta={`Ahorros de ${pers.nombre} al empezar`} />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  <span>🎁 Bolsa personal: % de lo que gana</span>
-                  <span className="flex items-center gap-1">
-                    <CampoNumero valor={p.porcentaje_personal} onCambio={(n) => cambiarPerfil(pers.id, { porcentaje_personal: Math.round(n) })} etiqueta={`Bolsa personal de ${pers.nombre} (%)`} />
-                    %
-                  </span>
-                </label>
-                <label className="flex items-center gap-3 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5 accent-marca"
-                    checked={conReserva}
-                    onChange={(e) => cambiarPerfil(pers.id, e.target.checked ? { aportacion_invierno: 50, meses_verano: p.meses_verano.length ? p.meses_verano : [6, 7, 8, 9] } : { aportacion_invierno: null })}
-                  />
-                  🧊 Reserva de invierno (gana sobre todo en verano)
-                </label>
-                {conReserva && (
-                  <div className="flex flex-col gap-3 rounded-xl bg-white p-3">
-                    <div>
-                      <p className="mb-1.5 text-sm text-stone-700">Sus meses de verano (cuando gana)</p>
-                      <div className="grid grid-cols-6 gap-1">
-                        {MESES.map((m, i) => {
-                          const activo = p.meses_verano.includes(i + 1)
-                          return (
-                            <button
-                              key={m}
-                              type="button"
-                              aria-pressed={activo}
-                              aria-label={m}
-                              onClick={() => cambiarPerfil(pers.id, { meses_verano: activo ? p.meses_verano.filter((x) => x !== i + 1) : [...p.meses_verano, i + 1] })}
-                              className={`rounded-lg py-1.5 text-xs font-semibold ${activo ? 'bg-amber-300 text-amber-950' : 'bg-stone-100 text-stone-500'}`}
-                            >
-                              {m.slice(0, 3)}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                    <label className="flex items-center justify-between gap-3 text-sm">
-                      <span>Aporta a casa cada mes de invierno</span>
-                      <CampoEuros valor={p.aportacion_invierno ?? 0} onCambio={(n) => cambiarPerfil(pers.id, { aportacion_invierno: n })} etiqueta={`Aportación de invierno de ${pers.nombre}`} />
-                    </label>
-                    {apartar > 0 && (
-                      <p className="rounded-lg bg-sky-50 p-2 text-sm text-sky-900">
-                        🧊 Cada mes de verano aparta <strong>{dinero(Math.round(apartar * 100) / 100)}</strong> para poner {dinero(p.aportacion_invierno ?? 0)} los {12 - verano} meses de invierno.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      </Desplegable>
-
-      {/* 📈 Ingresos previstos */}
-      <Desplegable id="dinero-aj-previstos" dibujo="📈" titulo="Ingresos previstos" resumen="Lo que espera ganar cada una, mes a mes" color="vencimientos">
-        <div className="mt-3 flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">
-            {datos.personas.map((p) => (
-              <button key={p.id} type="button" aria-pressed={persona === p.id} onClick={() => setPersona(p.id)} className={estiloChip(persona === p.id)}>
-                {p.nombre}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-stone-500">«Trabajo» son los gastos de su trabajo (viajes, material…): se restan para saber lo que queda limpio.</p>
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1.5 text-sm">
-            <span className="text-xs font-semibold text-stone-500">Mes</span>
-            <span className="w-28 text-center text-xs font-semibold text-stone-500">Ingresos</span>
-            <span className="w-28 text-center text-xs font-semibold text-stone-500">Trabajo</span>
-            {previstosPersona.map((x) => (
-              <Fragment key={`${persona}-${x.mes}`}>
-                <span>{MESES[x.mes - 1]}</span>
-                <CampoEuros valor={x.ingresos} onCambio={(n) => cambiarPrevisto(persona, x.mes, { ingresos: n })} etiqueta={`Ingresos previstos en ${MESES[x.mes - 1]}`} />
-                <CampoEuros valor={x.gastos_trabajo} onCambio={(n) => cambiarPrevisto(persona, x.mes, { gastos_trabajo: n })} etiqueta={`Gastos de trabajo previstos en ${MESES[x.mes - 1]}`} />
-              </Fragment>
-            ))}
-          </div>
-          <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-700">
-            Al año: entran <strong>{dinero(anual.ingresos)}</strong>, trabajo {dinero(anual.trabajo)} → limpio <strong>{dinero(Math.max(0, anual.ingresos - anual.trabajo))}</strong>
-          </p>
-        </div>
-      </Desplegable>
-
-      {/* 🏠 Gastos de casa */}
-      <Desplegable id="dinero-aj-gastos" dibujo="🏠" titulo="Gastos de casa previstos" resumen={`${dinero(Math.round(gastoMes + renovaciones))} al mes`} color="vencimientos">
-        <div className="mt-3 flex flex-col gap-2">
-          {gastos.map((g) => (
-            <div key={g.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-xl bg-stone-50 p-2.5 sm:grid-cols-[auto_1fr_auto_auto_auto]">
-              <select
-                className={`${campoBase} w-16 px-2 py-2 text-lg`}
-                value={g.categoria}
-                onChange={(e) => cambiarGasto(g.id, { categoria: e.target.value })}
-                aria-label={`Tipo de ${g.nombre || 'gasto'}`}
-              >
-                {CATEGORIAS_CASA.map((c) => (
-                  <option key={c.valor} value={c.valor}>
-                    {c.dibujo}
-                  </option>
-                ))}
-              </select>
-              <input
-                className={`${campoBase} min-w-0 py-2`}
-                value={g.nombre}
-                maxLength={40}
-                onChange={(e) => cambiarGasto(g.id, { nombre: e.target.value })}
-                aria-label="Nombre del gasto"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setGastos((lista) => lista.filter((x) => x.id !== g.id))
-                  if (!g.nuevo) setBorrados((b) => [...b, g.id])
-                }}
-                aria-label={`Quitar ${g.nombre}`}
-                className="px-2 text-xl text-stone-400 sm:order-last"
-              >
-                ×
-              </button>
-              {/* En el móvil, importe y cada cuánto en la segunda línea */}
-              <span className="col-span-3 flex items-center gap-2 sm:col-span-1">
-                <CampoEuros valor={g.importe} onCambio={(n) => cambiarGasto(g.id, { importe: n })} etiqueta={`Importe de ${g.nombre || 'gasto'}`} ancho="w-28" />
-                <select className={`${campoBase} flex-1 py-2`} value={g.cada} onChange={(e) => cambiarGasto(g.id, { cada: e.target.value as Cada })} aria-label={`Cada cuánto: ${g.nombre}`}>
-                  {CADA.map((c) => (
-                    <option key={c.valor} value={c.valor}>
-                      {c.texto}
-                    </option>
-                  ))}
-                </select>
-              </span>
-              {g.cada !== 'mes' && g.importe > 0 && <span className="col-span-3 text-right text-xs text-stone-500 sm:col-span-5">≈ {dinero(Math.round(alMes(g) * 100) / 100)} al mes</span>}
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => setGastos((lista) => [...lista, { id: `nuevo-${crypto.randomUUID()}`, nombre: '', categoria: 'otro', importe: 0, cada: 'mes', orden: lista.length, nuevo: true }])}
-            className={botonSecundario}
-          >
-            + Añadir gasto
-          </button>
-          <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-700">
-            Al mes: {dinero(Math.round(gastoMes))}
-            {renovaciones > 0 && <> + seguros y suscripciones {dinero(Math.round(renovaciones))} (de la pestaña)</>} ={' '}
-            <strong>{dinero(Math.round(gastoMes + renovaciones))}</strong>
-          </p>
-        </div>
-      </Desplegable>
-
-      {/* 🐷 Colchón y caprichos */}
-      <Desplegable id="dinero-aj-colchon" dibujo="🐷" titulo="Colchón y caprichos" resumen={`Objetivo ${dinero(Math.round(objetivo))} · bolsa común ${dinero(ajustes.bolsa_comun)}`} color="vencimientos">
-        <div className="mt-3 flex flex-col gap-3 text-sm">
-          <label className="flex items-center justify-between gap-3">
-            <span>🐷 Colchón: meses de gastos de casa</span>
-            <CampoNumero valor={ajustes.meses_colchon} onCambio={(n) => setAjustes({ ...ajustes, meses_colchon: n })} etiqueta="Meses de gastos en el colchón" max={24} paso={0.5} />
-          </label>
-          <p className="-mt-1 text-xs text-stone-500">Objetivo: {dinero(Math.round(objetivo))}. Cuando se llene, la app propone seguir con un poco cada mes.</p>
-          <label className="flex items-center justify-between gap-3">
-            <span>🎈 Bolsa común para salir juntas (al mes)</span>
-            <CampoEuros valor={ajustes.bolsa_comun} onCambio={(n) => setAjustes({ ...ajustes, bolsa_comun: n })} etiqueta="Bolsa común al mes" />
-          </label>
-          <label className="flex items-center justify-between gap-3">
-            <span>📅 Las cuentas empiezan en</span>
-            <input
-              type="month"
-              className={`${campoBase} py-2`}
-              value={ajustes.empieza.slice(0, 7)}
-              onChange={(e) => e.target.value && setAjustes({ ...ajustes, empieza: `${e.target.value}-01` })}
-              aria-label="Mes en que empiezan las cuentas"
-            />
-          </label>
-        </div>
-      </Desplegable>
-
-      {/* ✨ Ingresos extra */}
-      <Desplegable id="dinero-aj-extra" dibujo="✨" titulo="Reparto de ingresos extra" resumen={`${ajustes.reparto_casa} / ${ajustes.reparto_colchon} / ${ajustes.reparto_comun} / ${ajustes.reparto_personal}`} color="vencimientos">
-        <div className="mt-3 flex flex-col gap-2 text-sm">
-          {(
-            [
-              ['reparto_casa', '🏠 Gastos de casa'],
-              ['reparto_colchon', '🐷 Colchón (y si está lleno, ahorros)'],
-              ['reparto_comun', '🎈 Bolsa común'],
-              ['reparto_personal', '🎁 Bolsa personal'],
-            ] as const
-          ).map(([clave, texto]) => (
-            <label key={clave} className="flex items-center justify-between gap-3">
-              <span>{texto}</span>
-              <span className="flex items-center gap-1">
-                <CampoNumero valor={ajustes[clave]} onCambio={(n) => setAjustes({ ...ajustes, [clave]: Math.round(n) })} etiqueta={`${texto} (%)`} />%
-              </span>
+      {datos.personas.map((p) => {
+        const x = personas[p.id]
+        return (
+          <section key={p.id} className="tarjeta flex flex-col gap-4">
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <Avatar id={p.id} nombre={p.nombre} pequeno /> {p.nombre}
+            </h2>
+            <Linea texto="Ahorros ahora" nota="Los suyos, sin el colchón.">
+              <CampoEuros etiqueta={`Ahorros de ${p.nombre}`} texto={x.ahorros} onCambio={(t) => cambiar(p.id, { ahorros: t })} />
+            </Linea>
+            <label className="flex items-center justify-between gap-3">
+              <span className="font-medium">🧊 Reserva para el invierno</span>
+              <input type="checkbox" aria-label={`Reserva para el invierno de ${p.nombre}`} className="h-6 w-6 accent-marca" checked={x.conReserva} onChange={(e) => cambiar(p.id, { conReserva: e.target.checked })} />
             </label>
-          ))}
-          <p className={`text-sm font-medium ${sumaReparto === 100 ? 'text-marca' : 'text-red-700'}`}>
-            {sumaReparto === 100 ? '✅ Suman 100 %' : `Suman ${sumaReparto} %: tienen que sumar 100.`}
-          </p>
-        </div>
-      </Desplegable>
+            {x.conReserva && (
+              <>
+                <Linea texto="Aparta" nota="De lo que gana en estos meses:">
+                  <span className="flex items-center gap-2">
+                    <input className={`${campoBase} w-20 py-2 text-center`} inputMode="numeric" aria-label={`Porcentaje que aparta ${p.nombre}`} value={x.pct} onChange={(e) => cambiar(p.id, { pct: e.target.value })} />%
+                  </span>
+                </Linea>
+                <div role="group" aria-label={`Meses en los que aparta ${p.nombre}`} className="grid grid-cols-4 gap-1.5 min-[380px]:grid-cols-6">
+                  {MESES.map((m, i) => {
+                    const activo = x.verano.includes(i + 1)
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={activo}
+                        onClick={() => cambiar(p.id, { verano: activo ? x.verano.filter((n) => n !== i + 1) : [...x.verano, i + 1].sort((a, b) => a - b) })}
+                        className={`${estiloChip(activo, true)} px-0`}
+                      >
+                        {m}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+            {(x.conReserva || Boolean(ahora?.reservas[p.id])) && (
+              <Linea texto="Hay ahora en la reserva" nota="El resto del año pone un poco cada mes.">
+                <CampoEuros etiqueta={`Reserva de ${p.nombre}`} texto={x.reserva} onCambio={(t) => cambiar(p.id, { reserva: t })} />
+              </Linea>
+            )}
+          </section>
+        )
+      })}
 
       {error && <p role="alert" className={avisoError}>{error}</p>}
+      <button type="submit" disabled={guardando} className={botonPrincipal}>
+        {guardando ? 'Guardando…' : empezado ? 'Guardar' : 'Guardar y empezar'}
+      </button>
+    </form>
+  )
+}
 
-      {/* El botón, siempre a mano */}
-      <div className="sticky bottom-24 z-10 md:bottom-4">
-        <button type="button" onClick={guardar} disabled={guardando} className={botonPrincipal}>
-          {guardando ? 'Guardando…' : 'Guardar'}
-        </button>
-      </div>
-    </main>
+// Los meses que ya pasaron, por si hay que corregir algo.
+function MesesAnteriores({ hogarId, datos }: { hogarId: string; datos: DatosDinero }) {
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const { meses } = cuentasHastaHoy(datos, hoyComoTexto())
+  const anteriores = meses.slice(0, -1).reverse()
+  if (anteriores.length === 0) return null
+  const resumen = (c: CuentaMes) =>
+    c.completo ? c.personas.map((p) => `${p.nombre} puso ${dinero(p.casa)}`).join(' · ') : `Sin terminar: no cuenta hasta que pongáis lo de ${nombreMes(c.mes)}`
+  return (
+    <Tarjeta titulo="🗓️ Meses anteriores">
+      <ul className="flex flex-col divide-y divide-stone-100">
+        {anteriores.map((c) => (
+          <li key={c.mes} className="py-3 first:pt-0 last:pb-0">
+            <button type="button" aria-expanded={abierto === c.mes} onClick={() => setAbierto(abierto === c.mes ? null : c.mes)} className="flex w-full items-center gap-3 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{conMayuscula(nombreMesConAnio(sumarAlMes(c.mes, 1)))}</span>
+                <span className="block text-sm text-stone-500">{resumen(c)}</span>
+              </span>
+              <span className="shrink-0 text-sm font-semibold text-marca">{abierto === c.mes ? 'Cerrar' : 'Cambiar'}</span>
+            </button>
+            {abierto === c.mes && (
+              <div className="mt-3">
+                <p className="mb-3 text-sm font-medium">Lo que ganasteis en {nombreMes(c.mes)}:</p>
+                <IngresosDelMes hogarId={hogarId} mes={c.mes} datos={datos} boton="Guardar" alGuardar={() => setAbierto(null)} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Tarjeta>
+  )
+}
+
+function ProbarAviso() {
+  const [estado, setEstado] = useState<{ texto: string; mal?: boolean } | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  async function probar() {
+    setEnviando(true)
+    try {
+      const enviados = await probarAviso('dinero')
+      setEstado(enviados > 0 ? { texto: 'Enviado: te llegará en unos segundos.' } : { texto: 'No tienes los avisos activados en ningún móvil. Actívalos en Ajustes (⚙️ del inicio).', mal: true })
+    } catch (e) {
+      setEstado({ texto: e instanceof Error ? e.message : 'No se ha podido mandar.', mal: true })
+    }
+    setEnviando(false)
+  }
+  return (
+    <Tarjeta titulo="🔔 Aviso del día 1">
+      <p className="text-sm text-stone-600">Os llega a cada una a la hora de su aviso diario, si aún no ha puesto lo suyo.</p>
+      <button type="button" onClick={probar} disabled={enviando} className={botonSecundario}>
+        {enviando ? 'Enviando…' : 'Probar el aviso'}
+      </button>
+      {estado && <p role={estado.mal ? 'alert' : 'status'} className={estado.mal ? avisoError : 'text-sm text-stone-600'}>{estado.texto}</p>}
+    </Tarjeta>
   )
 }

@@ -90,6 +90,18 @@ export async function enviar(movil: Movil, aviso: Aviso): Promise<'ok' | 'borrar
   }
 }
 
+// El aviso del día 1: abre directamente las cuentas.
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+export function avisoDelDinero(dia: string): Aviso {
+  const anterior = MESES[(Number(dia.slice(5, 7)) + 10) % 12]
+  return {
+    title: '💶 Toca hacer las cuentas',
+    body: `Pon lo que ganaste en ${anterior} y listo.`,
+    url: '/#/dinero',
+    tag: `dinero-${dia.slice(0, 7)}`,
+  }
+}
+
 // Fecha y hora actuales en España (el servidor funciona en hora universal).
 export function ahoraEnEspana(): { dia: string; hora: number } {
   const partes = new Intl.DateTimeFormat('en-CA', {

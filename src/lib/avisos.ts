@@ -79,8 +79,9 @@ export async function desactivarAvisos(): Promise<void> {
 }
 
 // Pide al servidor un aviso de prueba para tus móviles. Con «semana», tu
-// resumen de la semana de verdad (el que llega los domingos).
-export async function probarAviso(tipo?: 'semana'): Promise<number> {
+// resumen de la semana de verdad (el que llega los domingos). Con «dinero»,
+// el del día 1 para hacer las cuentas.
+export async function probarAviso(tipo?: 'semana' | 'dinero'): Promise<number> {
   const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
   const token = data.session?.access_token
   if (!token) throw new Error('Tienes que entrar con tu cuenta.')

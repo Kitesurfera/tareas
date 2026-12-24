@@ -38,6 +38,7 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
   return (
     <Desplegable
       id="venc-documentos"
+      abiertoAlEmpezar={false}
       dibujo="📂"
       titulo="Documentos"
       resumen={

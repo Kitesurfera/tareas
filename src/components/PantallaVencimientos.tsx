@@ -25,6 +25,7 @@ import { SeccionDocumentos } from './SeccionDocumentos'
 type Props = {
   miUserId: string
   hogarId: string
+  abrirCuentas?: boolean
 }
 
 const SECCIONES: { tipo: TipoVencimiento; id: string; titulo: string; dibujo: string; vacio: string; boton: string }[] = [
@@ -61,7 +62,7 @@ function alMes(v: Vencimiento): number {
 
 // Pestaña «💶 Dinero» (antes «Vencimientos»): las cuentas de casa, seguros,
 // suscripciones y documentos.
-export function PantallaVencimientos({ miUserId, hogarId }: Props) {
+export function PantallaVencimientos({ miUserId, hogarId, abrirCuentas }: Props) {
   const nombres = useNombres(miUserId)
   const { miembros } = useMiembros()
   const documentos = useDocumentos()
@@ -89,46 +90,20 @@ export function PantallaVencimientos({ miUserId, hogarId }: Props) {
     .map((v) => ({ ...v, proxima: proximaRenovacion(v.fecha_renovacion, v.frecuencia_meses) }))
     .sort((a, b) => a.proxima.localeCompare(b.proxima))
 
-  const suscripcionesAlMes = conProxima
-    .filter((v) => v.tipo === 'suscripcion')
-    .reduce((total, v) => total + alMes(v), 0)
-  const segurosAlAnio = conProxima
-    .filter((v) => v.tipo === 'seguro')
-    .reduce((total, v) => total + alMes(v) * 12, 0)
-
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
       <CabeceraPestana color="vencimientos" titulo="Dinero" subtitulo="Las cuentas de casa, seguros, suscripciones y papeles." dibujo="💶" />
       <BarraAtajos
         etiqueta="Ir a una sección de Dinero"
         atajos={[
-          { id: 'dinero-mes', dibujo: '💶', texto: 'Este mes' },
+          { id: 'dinero-mes', dibujo: '💶', texto: 'Cuentas' },
           { id: 'venc-seguros', dibujo: '🛡️', texto: 'Seguros' },
           { id: 'venc-suscripciones', dibujo: '🔁', texto: 'Suscripciones' },
           { id: 'venc-documentos', dibujo: '📂', texto: 'Documentos' },
         ]}
       />
 
-      <SeccionDineroMes hogarId={hogarId} />
-
-      {(suscripcionesAlMes > 0 || segurosAlAnio > 0) && (
-        <section className="flex gap-3">
-          {suscripcionesAlMes > 0 && (
-            <div className="tarjeta flex-1 p-4 lg:p-6">
-              <p className="text-xs font-medium text-vencimientos-tinta">🔁 Suscripciones</p>
-              <p className="font-redonda text-xl font-extrabold text-vencimientos-tinta lg:text-3xl">{euros(suscripcionesAlMes)}</p>
-              <p className="text-xs text-stone-600">al mes · {euros(suscripcionesAlMes * 12)} al año</p>
-            </div>
-          )}
-          {segurosAlAnio > 0 && (
-            <div className="tarjeta flex-1 p-4 lg:p-6">
-              <p className="text-xs font-medium text-vencimientos-tinta">🛡️ Seguros</p>
-              <p className="font-redonda text-xl font-extrabold text-vencimientos-tinta lg:text-3xl">{euros(segurosAlAnio)}</p>
-              <p className="text-xs text-stone-600">al año</p>
-            </div>
-          )}
-        </section>
-      )}
+      <SeccionDineroMes hogarId={hogarId} abrir={abrirCuentas} />
 
       {error && <p role="alert" className={avisoError}>{error}</p>}
       {lista === null && !error && <p className="text-center text-stone-400">Cargando…</p>}
@@ -241,7 +216,7 @@ function SeccionVencimientos({
         .join(' · ')
     : 'Aún no hay ninguno'
   return (
-    <Desplegable id={seccion.id} dibujo={seccion.dibujo} titulo={seccion.titulo} resumen={resumen} color="vencimientos">
+    <Desplegable id={seccion.id} dibujo={seccion.dibujo} titulo={seccion.titulo} resumen={resumen} color="vencimientos" abiertoAlEmpezar={false}>
       {children}
     </Desplegable>
   )

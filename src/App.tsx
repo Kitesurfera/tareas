@@ -25,9 +25,6 @@ import { Marco } from './components/BarraPestanas'
 import { CabeceraPestana } from './components/CabeceraPestana'
 import { BarraAtajos } from './components/Piezas'
 import { PantallaVencimientos } from './components/PantallaVencimientos'
-import { PantallaMovimiento } from './components/FormularioMovimiento'
-import { PantallaMovimientos } from './components/PantallaMovimientos'
-import { PantallaAnioDinero } from './components/PantallaAnioDinero'
 import { PantallaAjustesDinero } from './components/PantallaAjustesDinero'
 import {
   PantallaEditarVencimiento,
@@ -309,10 +306,8 @@ function App() {
   //   #/regalos → «🎁 Regalos» (fechas especiales, listas de deseos e ideas)
   //   #/bandeja → «🧠 Tu bandeja» (Vaciar la cabeza)
   //   #/vencimientos                       → 💶 Dinero: este mes, seguros, suscripciones y documentos
-  //   #/dinero/nuevo/<tipo>(/<importe>)    → apuntar un pago de casa, ingreso, gasto de trabajo, colchón o saldo real
-  //   #/dinero/extra                       → ✨ ingreso extra (con su reparto)
-  //   #/dinero/movimientos(/<id>)          → lo apuntado (y editar uno)
-  //   #/dinero/anio · #/dinero/ajustes     → 📅 el año y ⚙️ los ajustes del dinero
+  //   #/dinero                            → lo mismo, con las cuentas abiertas (el aviso del día 1)
+  //   #/dinero/ajustes                    → ⚙️ ajustes y resumen del dinero
   //   #/documentos/nuevo · #/documentos/<id> · #/documentos/<id>/editar
     //   #/vencimientos/nuevo/<seguro|suscripcion>
     //   #/vencimientos/<id>/editar
@@ -457,20 +452,9 @@ function App() {
     }
     // 💶 Dinero (en la pestaña que antes se llamaba Vencimientos)
     if (partes[0] === 'dinero') {
-      const tipos = ['pago_casa', 'ingreso', 'gasto_trabajo', 'colchon', 'ahorros'] as const
-      const tipo = tipos.find((t) => t === partes[2])
-      if (partes[1] === 'nuevo' && tipo) {
-        return <PantallaMovimiento key={partes.join('/')} hogarId={yo.hogar.id} miUserId={yo.userId} tipo={tipo} importeInicial={partes[3]} />
-      }
-      if (partes[1] === 'extra') {
-        return <PantallaMovimiento key="extra" hogarId={yo.hogar.id} miUserId={yo.userId} tipo="ingreso" extraInicial />
-      }
-      if (partes[1] === 'movimientos' && partes[2]) {
-        return <PantallaMovimiento key={partes[2]} hogarId={yo.hogar.id} miUserId={yo.userId} id={partes[2]} />
-      }
-      if (partes[1] === 'movimientos') return <PantallaMovimientos />
-      if (partes[1] === 'anio') return <PantallaAnioDinero />
       if (partes[1] === 'ajustes') return <PantallaAjustesDinero hogarId={yo.hogar.id} />
+      // Desde el aviso del día 1: la pestaña, con las cuentas abiertas.
+      return <PantallaVencimientos miUserId={yo.userId} hogarId={yo.hogar.id} abrirCuentas />
     }
     if (partes[0] === 'vencimientos' && !partes[1]) {
       return <PantallaVencimientos miUserId={yo.userId} hogarId={yo.hogar.id} />
