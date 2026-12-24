@@ -14,7 +14,7 @@ import { Avatar, Desplegable } from './Piezas'
 function Numero({ dibujo, titulo, valor, frase, children }: { dibujo: string; titulo: string; valor: ReactNode; frase?: string | null; children?: ReactNode }) {
   return (
     <section className="rounded-2xl bg-stone-50 p-4">
-      <h3 className="flex items-baseline justify-between gap-2">
+      <h3 className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="font-semibold text-stone-800">
           <span aria-hidden="true">{dibujo}</span> {titulo}
         </span>
