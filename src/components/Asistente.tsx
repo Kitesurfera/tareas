@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { aPropuesta, cargarDatosAcciones, desdePropuesta, SIN_GUARDAR, type Borrador, type DatosAcciones } from '../lib/acciones'
-import { preguntarAlAsistente, responder, type Respuesta } from '../lib/asistente'
+import { buscarEnCasa, despertarAsistente, preguntarAlAsistente, responder, type Antes, type Pregunta, type Respuesta } from '../lib/asistente'
 import { contextoDelHogar, guardarPropuesta, soltar, type ContextoHogar } from '../lib/bandeja'
+import { entenderAlMomento } from '../lib/entender'
 import { hoyComoTexto, saludoDelMomento } from '../lib/fechas'
 import { mensajeDeError } from '../lib/errores'
 import { ir } from '../lib/ruta'
@@ -22,7 +23,7 @@ function escucharAlAbrir(): boolean {
   }
 }
 
-const EJEMPLOS = ['¿Qué me toca hoy?', 'Ya he sacado la basura', 'Recuérdame pagar el IBI el lunes', 'Leche, pilas y pan', '¿Cuándo fue la última vez que cambiamos las sábanas?', 'Sin avisos hasta el lunes']
+const EJEMPLOS = ['¿Qué me toca hoy?', 'Ya he sacado la basura', 'Recuérdame pagar el IBI el lunes', 'Leche, pilas y pan', '¿Cuándo fue la última vez que cambiamos las sábanas?', 'Pagar el alquiler el 1 de cada mes', '¿Dónde está la póliza del coche?']
 
 type Resultado = {
   dicho: string
@@ -30,6 +31,10 @@ type Resultado = {
   respuestas: Respuesta[]
   contexto: ContextoHogar
   datos: DatosAcciones | null
+  // Los borradores de esta última frase (el resto son de antes, sin guardar).
+  deAhora: string[]
+  // Lo ha entendido el móvil al momento, sin la IA.
+  alMomento: boolean
 }
 
 // El asistente del botón 🧠: te saluda, te escucha (o escribes) y lo
@@ -47,11 +52,30 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
   const [escuchar, setEscuchar] = useState(escucharAlAbrir)
   const porVoz = useRef(false)
   const caja = useRef<HTMLTextAreaElement>(null)
-  const contexto = useRef<ContextoHogar | null>(null)
+  // Los datos de casa, pedidos nada más abrir (mientras hablas): así, al
+  // terminar, no hay que esperarlos.
+  const cargado = useRef<{ contexto: Promise<ContextoHogar>; datos: Promise<DatosAcciones> } | null>(null)
+  // Lo último que se ha preguntado, para entender «¿y mañana?».
+  const ultimaPregunta = useRef<Pregunta | null>(null)
   const dictado = useDictado((t) => {
     porVoz.current = true
     setTexto(`${antesDeDictar} ${t}`.trim().slice(0, MAX_LETRAS))
   })
+
+  function cargar() {
+    const contexto = contextoDelHogar(miUserId)
+    const datos = contexto.then(cargarDatosAcciones)
+    // (Si falla, se avisa al usarlo.)
+    contexto.catch(() => {})
+    datos.catch(() => {})
+    cargado.current = { contexto, datos }
+    return cargado.current
+  }
+  useEffect(() => {
+    despertarAsistente()
+    cargar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Al abrir: a escuchar (si se puede y no se ha quitado); si no, a escribir.
   // (Nada más pintarse, aún «dentro» del toque en el botón 🧠: algunos
@@ -74,7 +98,8 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dictado.escuchando])
 
-  async function hacer(frase = texto) {
+  // conIA: que lo piense la IA aunque el móvil crea que ya lo ha entendido.
+  async function hacer(frase = texto, conIA = false) {
     const dicho = frase.replace(/\s+/g, ' ').trim()
     if (dicho.length < 2 || pensando) return
     if (dictado.escuchando) dictado.parar()
@@ -83,13 +108,41 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
     setError(null)
     setAviso(null)
     try {
-      contexto.current ??= await contextoDelHogar(miUserId)
-      const c = contexto.current
-      const { acciones, preguntas } = await preguntarAlAsistente(dicho, c)
-      const [datos, respuestas] = await Promise.all([acciones.length > 0 ? cargarDatosAcciones(c) : Promise.resolve(null), Promise.all(preguntas.map((p) => responder(p, c)))])
-      setResultado({ dicho, borradores: acciones.map((a) => desdePropuesta(a, datos)), respuestas, contexto: c, datos })
+      const listo = cargado.current ?? cargar()
+      const c = await listo.contexto
+      // Lo de antes que sigue sin guardar: se queda en la lista.
+      const previas = resultado?.borradores.filter((b) => b.estado !== 'guardado') ?? []
+      const deLaUltima = (b: Borrador) => resultado?.deAhora.includes(b.clave)
+      const rapido = conIA ? null : entenderAlMomento(dicho, c, hoyComoTexto(), ultimaPregunta.current)
+      let entendido = rapido ? { ...rapido, corrige: false } : null
+      if (!entendido) {
+        // La IA solo recibe lo que dices ahora y lo que has dicho justo antes.
+        const suyos = resultado?.borradores.filter(deLaUltima) ?? []
+        const antes: Antes[] = resultado && !conIA ? [{ texto: resultado.dicho, guardado: suyos.length > 0 && suyos.every((b) => b.estado === 'guardado') }] : []
+        entendido = await preguntarAlAsistente(dicho, c, antes)
+      }
+      const { acciones, preguntas, corrige } = entendido
+      const [datos, respuestas] = await Promise.all([acciones.length > 0 || previas.length > 0 ? listo.datos : Promise.resolve(null), Promise.all(preguntas.map((p) => responder(p, c)))])
+      if (acciones.length === 0 && preguntas.length === 0) {
+        // No sabe qué pides: por si acaso, lo busca en la app.
+        const filas = await buscarEnCasa(dicho, c)
+        if (filas.length > 0) respuestas.push({ dibujo: '🔍', titulo: 'No sé si te he entendido, pero he encontrado esto', filas, vacio: '' })
+      }
+      if (preguntas.length > 0) ultimaPregunta.current = preguntas[preguntas.length - 1]
+      const nuevos = acciones.map((a) => desdePropuesta(a, datos))
+      setResultado({
+        dicho,
+        // Si corrige lo que acaba de decir («mejor el martes»), lo nuevo va en su lugar.
+        borradores: [...nuevos, ...(corrige || conIA ? previas.filter((b) => !deLaUltima(b)) : previas)],
+        respuestas,
+        contexto: c,
+        datos,
+        deAhora: nuevos.map((b) => b.clave),
+        alMomento: rapido !== null,
+      })
       setTexto('')
     } catch (e) {
+      cargado.current = null // que se vuelvan a pedir
       setError(e instanceof Error ? e.message : 'Algo ha fallado. Prueba otra vez.')
     }
     setPensando(false)
@@ -121,6 +174,8 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
     }
     setResultado({ ...resultado, borradores: nuevos })
     setGuardando(false)
+    // Para lo siguiente que digas, con lo que se acaba de guardar.
+    cargar()
     // Que se entere el resto de la app (listas, calendario, ayuda…).
     window.dispatchEvent(new Event('ayuda-cambiada'))
     window.dispatchEvent(new Event('plantillas-cambiadas'))
@@ -132,6 +187,7 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
     if (!supabase) return
     const { error } = await supabase.rpc('completar_tarea', { tarea_id: tareaId, hecha_el: hoyComoTexto() })
     if (error) return setError(mensajeDeError(error))
+    cargar()
     setResultado((r) => (r ? { ...r, respuestas: r.respuestas.map((x) => ({ ...x, filas: x.filas.map((f) => (f.tareaId === tareaId ? { ...f, tareaId: undefined, texto: `✓ ${f.texto}` } : f)) })) } : r))
   }
 
@@ -243,6 +299,19 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
                         <span className="block text-sm font-medium break-words">{f.texto}</span>
                         {f.detalle && <span className="block text-xs text-stone-500">{f.detalle}</span>}
                       </span>
+                      {f.ruta && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onCerrar()
+                            ir(f.ruta!)
+                          }}
+                          aria-label={`Abrir ${f.texto}`}
+                          className="shrink-0 rounded-full bg-marca-suave px-3 py-1 text-xs font-semibold text-marca"
+                        >
+                          Abrir ›
+                        </button>
+                      )}
                       {f.tareaId && (
                         <button type="button" onClick={() => marcarHecha(f.tareaId!)} className="shrink-0 rounded-full bg-marca-suave px-3 py-1 text-xs font-semibold text-marca">
                           ✓ Hecha
@@ -276,6 +345,12 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
             </button>
           )}
           {resultado.borradores.some((b) => b.error) && <p role="alert" className={avisoError}>Algo no se ha podido hacer: míralo arriba (en rojo).</p>}
+
+          {resultado.alMomento && resultado.borradores.every((b) => b.estado !== 'guardado' || !resultado.deAhora.includes(b.clave)) && (
+            <button type="button" onClick={() => void hacer(resultado.dicho, true)} disabled={pensando || guardando} className="self-start text-sm font-semibold text-marca">
+              {pensando ? 'Pensando…' : '¿No es eso? ✨ Que lo piense la IA'}
+            </button>
+          )}
 
           {nadaEntendido && (
             <div className="flex flex-col gap-2 rounded-2xl bg-stone-50 p-3 text-sm text-stone-600">

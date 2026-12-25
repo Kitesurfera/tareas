@@ -35,11 +35,38 @@ export function comprobarWav(b: Uint8Array): { segundos: number } | { error: str
 // los subtítulos de vídeos): fuera.
 const INVENTOS = [/amara\.org/i, /subt[ií]tul/i, /suscr[ií]b/i, /gracias por (ver|vernos|mirar)/i, /^\s*[([].*[)\]]\s*$/]
 
-export function limpiarTexto(texto: string): string {
+// La «pista» para Whisper: los nombres de casa. Si solo hay ruido, a veces
+// la repite tal cual: limpiarTexto la quita.
+const INICIO_PISTA = 'Nombres de casa:'
+
+export function pistaConNombres(nombres: string[]): string | undefined {
+  const limpios = [...new Set(nombres.map((n) => n.replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim()).filter((n) => n && n.length <= 30))]
+  return limpios.length > 0 ? `${INICIO_PISTA} ${limpios.slice(0, 40).join(', ')}.` : undefined
+}
+
+export async function nombresDeCasa(supabase: SupabaseClient, hogarId: string): Promise<string[]> {
+  const [gente, mascotas, plantas] = await Promise.all([
+    supabase.from('miembros').select('nombre:nombre_visible').eq('hogar_id', hogarId).limit(20),
+    supabase.from('mascotas').select('nombre').eq('hogar_id', hogarId).limit(20),
+    supabase.from('plantas').select('nombre').eq('hogar_id', hogarId).limit(30),
+  ])
+  // (Si algo falla, se dicta igual, sin la pista.)
+  return [gente, mascotas, plantas].flatMap((r) => ((r.data ?? []) as { nombre: string }[]).map((x) => x.nombre))
+}
+
+// ¿Es la pista repetida (entera, o un trozo con varios nombres seguidos)?
+function esLaPista(frase: string, pista: string | undefined): boolean {
+  if (!pista) return false
+  const simple = (t: string) => t.toLowerCase().replace(/[.!?¡¿]/g, '').trim()
+  const f = simple(frase)
+  return f.startsWith(simple(INICIO_PISTA)) || (f.split(',').length >= 3 && simple(pista).includes(f))
+}
+
+export function limpiarTexto(texto: string, pista?: string): string {
   return texto
     .replace(/[([](m[uú]sica|risas|aplausos|silencio|ruido)[)\]]/gi, ' ')
     .split(/(?<=[.!?¡¿])\s+/)
-    .filter((frase) => !INVENTOS.some((r) => r.test(frase)))
+    .filter((frase) => !INVENTOS.some((r) => r.test(frase)) && !esLaPista(frase, pista))
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()

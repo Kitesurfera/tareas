@@ -7,12 +7,22 @@
 // - Solo acepta el audio que graba la app (WAV de 16 kHz, un canal, como
 //   mucho un minuto).
 // - Máximo de usos al día por hogar (tipo «voz»).
+// - A la IA le llega el audio y los nombres de la gente, las mascotas y las
+//   plantas de casa (para que los escriba bien).
 // - El audio no se guarda en ningún sitio; en el registro solo van números.
 import { supabaseServidor } from './_lib/avisos.js'
 import { faltaConfigurarLaIA, pasarATexto, respuestaDeError as error } from './_lib/ia.js'
-import { apuntarUsoVoz, comprobarWav, limpiarTexto, MAX_BYTES, MAX_SEGUNDOS, MIN_SEGUNDOS } from './_lib/voz.js'
+import { apuntarUsoVoz, comprobarWav, limpiarTexto, MAX_BYTES, MAX_SEGUNDOS, MIN_SEGUNDOS, nombresDeCasa, pistaConNombres } from './_lib/voz.js'
 
-const MAX_USOS_AL_DIA = 150
+// La app empieza a pasar a texto en cada pausa (por si ya has terminado),
+// así que una frase puede contar dos o tres veces.
+const MAX_USOS_AL_DIA = 300
+
+// Al empezar a grabar, la app «despierta» el servidor con esto (sin datos ni
+// sesión), para que esté listo cuando te calles.
+export function GET(): Response {
+  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+}
 
 export async function POST(request: Request): Promise<Response> {
   // 1. ¿Quién eres y de qué hogar?
@@ -36,13 +46,15 @@ export async function POST(request: Request): Promise<Response> {
   // 3. Claves de Cloudflare y límite al día por hogar.
   const faltaAlgo = faltaConfigurarLaIA()
   if (faltaAlgo) return faltaAlgo
-  const fueraDeLimite = await apuntarUsoVoz(supabase, miembro.hogar_id, usuario.user.id, MAX_USOS_AL_DIA)
+  // (A la vez, los nombres de casa: así la IA escribe bien «Luna» o «Monstera».)
+  const [fueraDeLimite, nombres] = await Promise.all([apuntarUsoVoz(supabase, miembro.hogar_id, usuario.user.id, MAX_USOS_AL_DIA), nombresDeCasa(supabase, miembro.hogar_id)])
   if (fueraDeLimite) return fueraDeLimite
 
   // 4. A texto.
-  const respuesta = await pasarATexto(Buffer.from(audio).toString('base64'), 'Voz')
+  const pista = pistaConNombres(nombres)
+  const respuesta = await pasarATexto(Buffer.from(audio).toString('base64'), 'Voz', pista)
   if ('error' in respuesta) return respuesta.error
-  const texto = limpiarTexto(respuesta.texto)
+  const texto = limpiarTexto(respuesta.texto, pista)
   console.log('Voz', { segundos: Math.round(wav.segundos * 10) / 10, letras: texto.length })
   return Response.json({ texto })
 }

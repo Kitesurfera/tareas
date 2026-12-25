@@ -11,14 +11,23 @@ import { supabase } from './supabase'
 
 export type Pregunta =
   | { tipo: 'que_toca'; quien: string; desde: string; hasta: string }
-  | { tipo: 'cuando' | 'ultima_vez'; que: string }
-  | { tipo: 'gasto' | 'compra' | 'planes' | 'que_ver' | 'viajes' | 'fechas' }
+  | { tipo: 'cuando' | 'ultima_vez' | 'quien' | 'buscar'; que: string }
+  | { tipo: 'atrasado' | 'gasto' | 'compra' | 'planes' | 'que_ver' | 'viajes' | 'fechas' }
   | { tipo: 'peso'; mascota_id: string | null }
 
-export type FilaRespuesta = { texto: string; detalle?: string; tareaId?: string }
+export type FilaRespuesta = { texto: string; detalle?: string; tareaId?: string; ruta?: string }
 export type Respuesta = { dibujo: string; titulo: string; filas: FilaRespuesta[]; vacio: string; enlace?: { texto: string; ruta: string } }
 
-export async function preguntarAlAsistente(texto: string, contexto: ContextoHogar): Promise<{ acciones: Propuesta[]; preguntas: Pregunta[] }> {
+// «Despierta» el servidor (al abrir el asistente), para no esperar luego a
+// que arranque. No manda nada.
+export function despertarAsistente() {
+  void fetch('/api/asistente').catch(() => {})
+}
+
+// Lo que se ha dicho justo antes, para entender «mejor el martes» o «¿y mañana?».
+export type Antes = { texto: string; guardado: boolean }
+
+export async function preguntarAlAsistente(texto: string, contexto: ContextoHogar, antes: Antes[] = []): Promise<{ acciones: Propuesta[]; preguntas: Pregunta[]; corrige: boolean }> {
   if (!supabase) throw new Error('Sin conexión.')
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
@@ -28,14 +37,14 @@ export async function preguntarAlAsistente(texto: string, contexto: ContextoHoga
     respuesta = await fetch('/api/asistente', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ texto, contexto }),
+      body: JSON.stringify({ texto, contexto, antes }),
     })
   } catch {
     throw new Error('Sin conexión. Prueba otra vez.')
   }
-  const cuerpo = (await respuesta.json().catch(() => null)) as { acciones?: Propuesta[]; preguntas?: Pregunta[]; error?: string } | null
+  const cuerpo = (await respuesta.json().catch(() => null)) as { acciones?: Propuesta[]; preguntas?: Pregunta[]; corrige?: boolean; error?: string } | null
   if (!respuesta.ok || !cuerpo?.acciones) throw new Error(cuerpo?.error ?? 'Algo ha fallado. Prueba otra vez.')
-  return { acciones: cuerpo.acciones, preguntas: cuerpo.preguntas ?? [] }
+  return { acciones: cuerpo.acciones, preguntas: cuerpo.preguntas ?? [], corrige: cuerpo.corrige === true }
 }
 
 // ---------------------------------------------------------------------
@@ -59,12 +68,45 @@ function textoRango(desde: string, hasta: string, hoy: string): string {
 
 // Lo más parecido a lo que se busca (como mucho 4), con su fecha.
 function mejores<T extends { busqueda: string }>(que: string, cosas: T[], cuantasComoMucho = 4): T[] {
-  return cosas
-    .map((x) => ({ x, nota: parecido(que, x.busqueda) }))
-    .filter((c) => c.nota >= 0.5)
+  const conNota = cosas.map((x) => ({ x, nota: parecido(que, x.busqueda) }))
+  // Si algo encaja del todo, lo que solo se parece a medias sobra.
+  const minimo = conNota.some((c) => c.nota >= 0.9) ? 0.75 : 0.5
+  return conNota
+    .filter((c) => c.nota >= minimo)
     .sort((a, b) => b.nota - a.nota)
     .slice(0, cuantasComoMucho)
     .map((c) => c.x)
+}
+
+// Busca por toda la app (lo que cada persona puede ver, gracias a RLS).
+export async function buscarEnCasa(que: string, contexto: ContextoHogar): Promise<FilaRespuesta[]> {
+  const db = supabase
+  if (!db) return []
+  const [tareas, documentos, vencimientos, planes, ver, compra, notas, deseos, plantas] = await Promise.all([
+    db.from('tareas').select('id, titulo, descripcion, fecha_limite, mascota_id, planta_id').eq('completada', false).limit(300),
+    db.from('documentos').select('id, titulo, notas, caduca_el, persona_id'),
+    db.from('vencimientos').select('nombre, tipo, notas, fecha_renovacion, frecuencia_meses'),
+    db.from('planes').select('nombre, notas'),
+    db.from('para_ver').select('titulo, tipo, visto'),
+    db.from('lista_compra').select('nombre, cantidad').eq('comprado', false),
+    db.from('bandeja').select('texto'),
+    db.from('deseos').select('titulo, miembro_id'),
+    db.from('plantas').select('id, nombre, tipo, ubicacion'),
+  ])
+  const de = (r: { data: unknown; error: unknown }) => (r.error ? [] : ((r.data ?? []) as Fila[]))
+  const t = (x: unknown) => sin(x) ?? ''
+  const opciones: (FilaRespuesta & { busqueda: string })[] = [
+    ...de(documentos).map((d) => ({ busqueda: `${d.titulo} ${t(d.notas)} ${nombreDe(contexto.personas, d.persona_id)} documento`, texto: `📂 ${d.titulo}`, detalle: d.caduca_el ? `Documento · caduca el ${fechaCorta(String(d.caduca_el))}` : 'Documento', ruta: `/documentos/${d.id}` })),
+    ...de(tareas).map((x) => ({ busqueda: `${x.titulo} ${t(x.descripcion)} ${nombreDe(contexto.mascotas, x.mascota_id)} ${nombreDe(contexto.plantas, x.planta_id)}`, texto: `📝 ${x.titulo}`, detalle: x.fecha_limite ? `Pendiente · ${cuandoToca(String(x.fecha_limite))}` : 'Pendiente · sin fecha', tareaId: String(x.id) })),
+    ...de(vencimientos).map((v) => ({ busqueda: `${v.nombre} ${v.tipo} ${t(v.notas)}`, texto: `${v.tipo === 'seguro' ? '📑' : '💳'} ${v.nombre}`, detalle: `Se renueva el ${fechaCorta(proximaRenovacion(String(v.fecha_renovacion), (v.frecuencia_meses as number | null) ?? null))}`, ruta: '/vencimientos' })),
+    ...de(plantas).map((x) => ({ busqueda: `${x.nombre} ${t(x.tipo)} ${t(x.ubicacion)} planta`, texto: `🪴 ${x.nombre}`, detalle: t(x.ubicacion) || 'Planta', ruta: `/casa/plantas/${x.id}` })),
+    ...de(planes).map((x) => ({ busqueda: `${x.nombre} ${t(x.notas)}`, texto: `🎉 ${x.nombre}`, detalle: 'En vuestros planes', ruta: '/planes' })),
+    ...de(ver).map((x) => ({ busqueda: String(x.titulo), texto: `${x.tipo === 'serie' ? '📺' : '🎬'} ${x.titulo}`, detalle: x.visto ? 'Ya vista' : 'Para ver', ruta: '/ver' })),
+    ...de(compra).map((x) => ({ busqueda: String(x.nombre), texto: `🛒 ${x.nombre}`, detalle: 'En la lista de la compra', ruta: '/casa' })),
+    ...de(notas).map((x) => ({ busqueda: String(x.texto), texto: `🧠 ${x.texto}`, detalle: 'En tu bandeja', ruta: '/bandeja' })),
+    ...de(deseos).map((x) => ({ busqueda: String(x.titulo), texto: `⭐ ${x.titulo}`, detalle: `Lista de deseos de ${nombreDe(contexto.personas, x.miembro_id) || 'alguien de casa'}`, ruta: '/regalos' })),
+  ]
+  return mejores(que, opciones, 6).map((o) => ({ texto: o.texto, detalle: o.detalle, tareaId: o.tareaId, ruta: o.ruta }))
 }
 
 export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<Respuesta> {
@@ -87,16 +129,16 @@ export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<R
       // Desde hoy: también lo atrasado.
       const tareas = ((data ?? []) as Fila[]).filter((t) => (p.desde === hoy || String(t.fecha_limite) >= p.desde))
       const deQuien = tareas.filter((t) =>
-        p.quien === 'todas' ? true : p.quien === 'yo' ? t.responsable_id === yo?.id || t.responsable_id === null : t.responsable_id === p.quien,
+        p.quien === 'todas' ? true : p.quien === 'nadie' ? t.responsable_id === null : p.quien === 'yo' ? t.responsable_id === yo?.id || t.responsable_id === null : t.responsable_id === p.quien,
       )
-      const quien = p.quien === 'yo' ? 'Te toca' : p.quien === 'todas' ? 'En casa toca' : `A ${nombreDe(contexto.personas, p.quien)} le toca`
+      const quien = p.quien === 'yo' ? 'Te toca' : p.quien === 'todas' ? 'En casa toca' : p.quien === 'nadie' ? 'Sin nadie asignado' : `A ${nombreDe(contexto.personas, p.quien)} le toca`
       const filas: FilaRespuesta[] = [
         ...deQuien.map((t) => ({
           texto: String(t.titulo),
           detalle: `${cuandoToca(String(t.fecha_limite))}${p.quien !== 'yo' && t.responsable_id ? ` · ${nombreDe(contexto.personas, t.responsable_id)}` : ''}`,
           tareaId: String(t.id),
         })),
-        ...((agenda ?? []) as Fila[]).map((e) => ({ texto: `🎉 ${nombreDe((planes ?? []) as { id: string; nombre: string }[], e.plan_id)}`, detalle: cuandoToca(String(e.fecha)) })),
+        ...(p.quien === 'nadie' ? [] : ((agenda ?? []) as Fila[])).map((e) => ({ texto: `🎉 ${nombreDe((planes ?? []) as { id: string; nombre: string }[], e.plan_id)}`, detalle: cuandoToca(String(e.fecha)) })),
       ]
       return {
         dibujo: '📋',
@@ -106,19 +148,44 @@ export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<R
       }
     }
 
+    case 'atrasado': {
+      const { data } = await db.from('tareas').select('id, titulo, fecha_limite, responsable_id').eq('completada', false).lt('fecha_limite', hoy).order('fecha_limite').limit(50)
+      const filas = ((data ?? []) as Fila[]).map((t) => ({
+        texto: String(t.titulo),
+        detalle: `${cuandoToca(String(t.fecha_limite))} · ${nombreDe(contexto.personas, t.responsable_id) || 'de nadie en concreto'}`,
+        tareaId: String(t.id),
+      }))
+      return { dibujo: '⏳', titulo: `Se ha quedado atrás: ${cuantas(filas.length)}`, filas, vacio: 'Nada atrasado. ¡Lo lleváis al día! 🎉' }
+    }
+
+    case 'quien': {
+      const { data } = await db.from('tareas').select('id, titulo, fecha_limite, responsable_id, mascota_id, planta_id').eq('completada', false).order('fecha_limite', { ascending: true, nullsFirst: false }).limit(300)
+      const opciones = ((data ?? []) as Fila[]).map((t) => {
+        const extra = nombreDe(contexto.mascotas, t.mascota_id) || nombreDe(contexto.plantas, t.planta_id)
+        return { busqueda: `${t.titulo} ${extra}`, texto: String(t.titulo), quien: nombreDe(contexto.personas, t.responsable_id), fecha: sin(t.fecha_limite) }
+      })
+      const filas = mejores(p.que, opciones).map((o) => ({ texto: `${o.quien || 'Nadie en concreto'}: ${o.texto}`, detalle: o.fecha ? `${fechaCorta(o.fecha)} · ${cuandoToca(o.fecha)}` : 'sin fecha' }))
+      return { dibujo: '🙋', titulo: `¿A quién le toca «${p.que}»?`, filas, vacio: 'No encuentro nada pendiente que se parezca. Prueba con otras palabras.' }
+    }
+
+    case 'buscar': {
+      const filas = await buscarEnCasa(p.que, contexto)
+      return { dibujo: '🔍', titulo: `He buscado «${p.que}»`, filas, vacio: 'No encuentro nada apuntado que se parezca. Prueba con otras palabras.' }
+    }
+
     case 'cuando': {
       const [tareas, vencimientos, documentos, fechas, agenda, planes] = await Promise.all([
-        db.from('tareas').select('titulo, fecha_limite, mascota_id, planta_id').eq('completada', false).not('fecha_limite', 'is', null).limit(300),
+        db.from('tareas').select('titulo, fecha_limite, responsable_id, mascota_id, planta_id').eq('completada', false).not('fecha_limite', 'is', null).limit(300),
         db.from('vencimientos').select('nombre, fecha_renovacion, frecuencia_meses'),
         db.from('documentos').select('titulo, caduca_el').not('caduca_el', 'is', null),
         db.from('fechas_especiales').select('*'),
         db.from('agenda_planes').select('fecha, plan_id').gte('fecha', hoy).eq('hecho', false),
         db.from('planes').select('id, nombre'),
       ])
-      const opciones: { busqueda: string; texto: string; fecha: string }[] = [
+      const opciones: { busqueda: string; texto: string; fecha: string; quien?: string }[] = [
         ...((tareas.data ?? []) as Fila[]).map((t) => {
           const extra = nombreDe(contexto.mascotas, t.mascota_id) || nombreDe(contexto.plantas, t.planta_id)
-          return { busqueda: `${t.titulo} ${extra}`, texto: `${t.titulo}${extra ? ` (${extra})` : ''}`, fecha: String(t.fecha_limite) }
+          return { busqueda: `${t.titulo} ${extra}`, texto: `${t.titulo}${extra ? ` (${extra})` : ''}`, fecha: String(t.fecha_limite), quien: nombreDe(contexto.personas, t.responsable_id) }
         }),
         ...((vencimientos.error ? [] : vencimientos.data ?? []) as Fila[]).map((v) => ({ busqueda: `${v.nombre} renovar renovacion`, texto: `Renovación: ${v.nombre}`, fecha: proximaRenovacion(String(v.fecha_renovacion), (v.frecuencia_meses as number | null) ?? null) })),
         ...((documentos.error ? [] : documentos.data ?? []) as Fila[]).map((d) => ({ busqueda: `${d.titulo} caduca caducidad`, texto: `Caduca: ${d.titulo}`, fecha: String(d.caduca_el) })),
@@ -132,7 +199,7 @@ export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<R
       return {
         dibujo: '📅',
         titulo: `¿Cuándo toca «${p.que}»?`,
-        filas: encontradas.map((o) => ({ texto: o.texto, detalle: `${fechaCorta(o.fecha)} · ${cuandoToca(o.fecha)}` })),
+        filas: encontradas.map((o) => ({ texto: o.texto, detalle: `${fechaCorta(o.fecha)} · ${cuandoToca(o.fecha)}${o.quien ? ` · ${o.quien}` : ''}` })),
         vacio: 'No encuentro nada pendiente que se parezca. Prueba con otras palabras.',
       }
     }

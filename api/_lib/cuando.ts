@@ -5,14 +5,14 @@
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 // En el orden de getUTCDay (0 = domingo).
-const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']
+export const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']
 const NUMEROS: Record<string, number> = {
   un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
   once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, veinte: 20, treinta: 30,
 }
-const MES = `(${MESES.join('|')}|setiembre)`
+export const MES = `(${MESES.join('|')}|setiembre)`
 const DIA_SEMANA = `(${DIAS.join('|')})`
-const CANTIDAD = `(\\d{1,3}|${Object.keys(NUMEROS).join('|')})`
+export const CANTIDAD = `(\\d{1,3}|${Object.keys(NUMEROS).join('|')})`
 
 // Sin tildes, en minúsculas y sin signos (salvo / . - de las fechas).
 function normalizar(texto: string): string {
@@ -69,6 +69,7 @@ export function resolverCuando(frase: string | null | undefined, hoyTexto: strin
   const hoy = aFecha(hoyTexto)
   let t = normalizar(frase)
   let m: RegExpExecArray | null
+  t = t.replace(/ (sabado|domingo)s /g, ' $1 ') // «todos los sábados»
 
   // 1. Fechas escritas: «el 15 de marzo (de 2027)», «15/3», «15-03-27», «2027-03-15».
   if ((m = new RegExp(` (\\d{1,2}) de ${MES}(?: de(?:l)? (\\d{4}))? `).exec(t))) {
@@ -193,4 +194,76 @@ export function resolverPasado(frase: string | null | undefined, hoyTexto: strin
   if (futura <= hoyTexto) return futura
   const atras = aTexto(masMeses(aFecha(futura), -12))
   return atras <= hoyTexto ? atras : hoyTexto
+}
+
+// «cada mes», «todos los lunes», «cada dos semanas», «una vez al año»… →
+// cada cuánto se repite (para las tareas con 🔁). null = no se entiende.
+export type UnidadRepetir = 'dias' | 'semanas' | 'meses' | 'anios'
+export function resolverRepeticion(frase: string | null | undefined): { cada: number; unidad: UnidadRepetir } | null {
+  if (!frase) return null
+  const t = normalizar(frase)
+  const unidad = (palabra: string): UnidadRepetir => (palabra.startsWith('dia') ? 'dias' : palabra.startsWith('semana') ? 'semanas' : palabra.startsWith('mes') ? 'meses' : 'anios')
+  let m: RegExpExecArray | null
+  if ((m = new RegExp(` cada ${CANTIDAD} (dias|semanas|meses|anos) `).exec(t))) {
+    const cada = numeroDe(m[1])
+    return cada >= 1 && cada <= 365 ? { cada, unidad: unidad(m[2]) } : null
+  }
+  if (/ (cada dia|todos los dias) \d{1,2} /.test(t)) return { cada: 1, unidad: 'meses' } // «cada día 5»
+  if ((m = / (?:cada|al|a la|por) (dia|semana|mes|ano) /.exec(t)) || (m = / tod[oa]s l[oa]s (dias|semanas|meses|anos) /.exec(t))) return { cada: 1, unidad: unidad(m[1]) }
+  if (/ (cada|todos los) (trimestre|trimestres) | trimestral(mente)? /.test(t)) return { cada: 3, unidad: 'meses' }
+  if (/ (cada|todos los) (semestre|semestres) | semestral(mente)? /.test(t)) return { cada: 6, unidad: 'meses' }
+  if (/ (diari[oa]|diariamente|a diario) /.test(t)) return { cada: 1, unidad: 'dias' }
+  if (/ semanal(mente)? /.test(t)) return { cada: 1, unidad: 'semanas' }
+  if (/ (quincenal(mente)?|cada quincena) /.test(t)) return { cada: 2, unidad: 'semanas' }
+  if (/ mensual(mente)? /.test(t)) return { cada: 1, unidad: 'meses' }
+  if (/ anual(mente)? /.test(t)) return { cada: 1, unidad: 'anios' }
+  if (new RegExp(` (?:cada|todos los) (?:${DIAS.join('|')})s? `).test(t)) return { cada: 1, unidad: 'semanas' }
+  return null
+}
+
+const domingoDe = (fecha: string) => aTexto(masDias(aFecha(fecha), (7 - aFecha(fecha).getUTCDay()) % 7))
+
+// De qué día a qué día se pregunta: «hoy», «mañana», «esta semana», «la
+// semana que viene», «el finde», «el viernes»… (sin decir nada, hoy).
+export function rango(cuando: string | null, hoy: string): { desde: string; hasta: string } {
+  const t = normalizar(cuando ?? '')
+  if (!cuando || / hoy /.test(t)) return { desde: hoy, hasta: hoy }
+  if (/ (semana que viene|proxima semana|semana proxima) /.test(t)) {
+    const lunes = resolverCuando('la semana que viene', hoy) ?? hoy
+    return { desde: lunes, hasta: aTexto(masDias(aFecha(lunes), 6)) }
+  }
+  // (Antes que «semana»: «el fin de semana» también lleva esa palabra.)
+  if (/ (fin de semana|finde) /.test(t)) {
+    const sabado = resolverCuando(cuando, hoy) ?? hoy
+    return { desde: sabado, hasta: domingoDe(sabado) }
+  }
+  if (/ (esta semana|semana) /.test(t)) return { desde: hoy, hasta: domingoDe(hoy) }
+  if (/ (mes que viene|proximo mes|mes proximo) /.test(t)) {
+    const uno = resolverCuando('el mes que viene', hoy) ?? hoy
+    return { desde: uno, hasta: aTexto(masDias(masMeses(aFecha(uno), 1), -1)) }
+  }
+  if (/ (este mes|mes) /.test(t)) return { desde: hoy, hasta: resolverCuando('este mes', hoy) ?? hoy }
+  const dia = resolverCuando(cuando, hoy)
+  return dia ? { desde: dia, hasta: dia } : { desde: hoy, hasta: hoy }
+}
+
+// Cuántas letras hay que cambiar para pasar de una palabra a otra.
+export function distancia(a: string, b: string): number {
+  let fila = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const nueva = [i]
+    for (let j = 1; j <= b.length; j++) nueva[j] = Math.min(fila[j] + 1, nueva[j - 1] + 1, fila[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    fila = nueva
+  }
+  return fila[b.length]
+}
+
+// ¿Suenan igual? Al dictar, los nombres llegan mal escritos («Fikus»,
+// «Lula» por «Luna»): se deja una letra distinta (dos en los largos).
+// (Con la misma primera letra, menos en los largos.)
+export function suenaIgual(a: string, b: string): boolean {
+  if (a === b) return true
+  const largo = Math.min(a.length, b.length)
+  if (largo < 4) return false
+  return distancia(a, b) <= (largo >= 8 ? 2 : 1) && (a[0] === b[0] || largo >= 6)
 }
