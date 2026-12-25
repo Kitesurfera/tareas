@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { agruparLecturas, leerCartilla, marcadaAlEmpezar, MAX_PAGINAS, type Propuesta } from '../lib/cartilla'
+import { agruparLecturas, leerCartilla, marcadaAlEmpezar, MAX_PAGINAS, PAGINAS_POR_GRUPO, type Lectura, type Propuesta, type ResultadoLectura } from '../lib/cartilla'
 import { mensajeDeError } from '../lib/errores'
 import { cuandoToca, fechaCorta, hoyComoTexto, sumarDias, textoFrecuencia } from '../lib/fechas'
+import { esPdf, paginasDePdf } from '../lib/pdf'
 import { reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoTipo, TIPOS_TRATAMIENTO, type TipoTratamiento, type Tratamiento } from '../lib/tipos'
@@ -34,7 +35,13 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
   const [ediciones, setEdiciones] = useState<Record<string, Edicion>>({})
   const [existentes, setExistentes] = useState<Tratamiento[]>([])
   const [guardados, setGuardados] = useState(0)
+  // «Preparando la página 3 de 20» (del PDF) o «páginas 9 a 16 de 20» (leyendo).
+  const [avance, setAvance] = useState<string | null>(null)
+  const [hayPdf, setHayPdf] = useState(false)
   const selector = useRef<HTMLInputElement>(null)
+  const selectorPdf = useRef<HTMLInputElement>(null)
+  // Lo ya leído, por si falla un grupo: al repetir, solo se lee lo que falta.
+  const leidos = useRef(new Map<string, ResultadoLectura>())
   const fotosAlSalir = useRef<Foto[]>([])
   useEffect(() => {
     fotosAlSalir.current = fotos
@@ -69,8 +76,24 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
       .filter((a) => a.type.startsWith('image/'))
       .slice(0, MAX_PAGINAS - fotos.length)
       .map((archivo) => ({ id: crypto.randomUUID(), archivo, url: URL.createObjectURL(archivo) }))
-    if (fotos.length + lista.length > MAX_PAGINAS) setError(`Como mucho ${MAX_PAGINAS} fotos cada vez.`)
+    if (fotos.length + lista.length > MAX_PAGINAS) setError(`Como mucho ${MAX_PAGINAS} páginas cada vez.`)
     setFotos([...fotos, ...nuevas])
+  }
+
+  async function anadirPdf(archivo: File | undefined) {
+    if (!archivo) return
+    setError(null)
+    if (!esPdf(archivo)) return setError('Elige un archivo PDF.')
+    setAvance('Abriendo el PDF…')
+    try {
+      const { paginas, total } = await paginasDePdf(archivo, MAX_PAGINAS - fotos.length, (n, de) => setAvance(`Preparando la página ${n} de ${de}…`))
+      setFotos([...fotos, ...paginas.map((p) => ({ id: crypto.randomUUID(), archivo: p.archivo, url: URL.createObjectURL(p.miniatura) }))])
+      setHayPdf(true)
+      if (paginas.length < total) setError(`El PDF tiene ${total} páginas y caben ${MAX_PAGINAS} en total: se han añadido las ${paginas.length} primeras.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se ha podido abrir el PDF.')
+    }
+    setAvance(null)
   }
 
   function quitarFoto(id: string) {
@@ -83,8 +106,28 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
     setPaso('leyendo')
     setError(null)
     try {
-      const resultado = await leerCartilla(fotos.map((f) => f.archivo))
-      const lista = agruparLecturas(resultado.tratamientos, existentes)
+      // De 8 en 8: es lo que cabe en un envío y lo que la IA lee bien.
+      const lecturas: Lectura[] = []
+      const avisos = new Set<string>()
+      for (let desde = 0; desde < fotos.length; desde += PAGINAS_POR_GRUPO) {
+        const grupo = fotos.slice(desde, desde + PAGINAS_POR_GRUPO)
+        const hasta = desde + grupo.length
+        if (fotos.length > PAGINAS_POR_GRUPO) setAvance(`Páginas ${desde + 1} a ${hasta} de ${fotos.length}`)
+        const clave = grupo.map((f) => f.id).join()
+        try {
+          const resultado = leidos.current.get(clave) ?? (await leerCartilla(grupo.map((f) => f.archivo)))
+          leidos.current.set(clave, resultado)
+          lecturas.push(...resultado.tratamientos.map((t) => ({ ...t, pagina: t.pagina + desde })))
+          if (resultado.aviso) avisos.add(resultado.aviso)
+        } catch (e) {
+          // Si ya hay algo leído, no se pierde: se revisa y se dice qué falta.
+          if (lecturas.length === 0) throw e
+          const motivo = e instanceof Error ? e.message : ''
+          avisos.add(`Faltan por leer las páginas ${desde + 1} a ${fotos.length}. ${motivo} Puedes guardar esto y, con «Volver a las fotos», leer solo lo que falta.`)
+          break
+        }
+      }
+      const lista = agruparLecturas(lecturas, existentes)
       setPropuestas(lista)
       setEdiciones(
         Object.fromEntries(
@@ -94,12 +137,13 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
           ]),
         ),
       )
-      setAviso(resultado.aviso)
+      setAviso([...avisos].join(' · ') || null)
       setPaso('revisar')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido leer la cartilla.')
       setPaso('fotos')
     }
+    setAvance(null)
   }
 
   function cambiar(clave: string, cambios: Partial<Edicion>) {
@@ -161,7 +205,8 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
             <TituloSeccion dibujo="🛂" titulo="Pasaporte europeo" color="vencimientos" />
             <p>
               Haz una foto a cada página con <strong>vacunas o desparasitaciones</strong> (en el pasaporte europeo,
-              las secciones IV a VIII). Con buena luz, de frente y que se lea la letra.
+              las secciones IV a VIII). Con buena luz, de frente y que se lea la letra. O, si la tienes en{' '}
+              <strong>PDF</strong>, elígelo entero.
             </p>
             <p>
               🔒 No hace falta la página de tus datos (sección I): mejor no la fotografíes. Las fotos se mandan a
@@ -203,20 +248,48 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
                 e.target.value = ''
               }}
             />
-            {fotos.length < MAX_PAGINAS && (
-              <button type="button" onClick={() => selector.current?.click()} className={botonSecundario}>
-                {fotos.length === 0 ? '📷 Hacer o elegir fotos' : '+ Añadir más fotos'}
-              </button>
+            <input
+              ref={selectorPdf}
+              type="file"
+              accept="application/pdf,.pdf"
+              aria-label="Elegir un PDF"
+              tabIndex={-1}
+              className="sr-only"
+              onChange={(e) => {
+                void anadirPdf(e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+            {avance ? (
+              <p role="status" className="py-3 text-center font-medium text-stone-600">
+                {avance}
+              </p>
+            ) : (
+              fotos.length < MAX_PAGINAS && (
+                <div className="flex flex-col gap-2">
+                  <button type="button" onClick={() => selector.current?.click()} className={botonSecundario}>
+                    {fotos.length === 0 ? '📷 Hacer o elegir fotos' : '+ Añadir más fotos'}
+                  </button>
+                  <button type="button" onClick={() => selectorPdf.current?.click()} className={botonSecundario}>
+                    📄 Elegir un PDF
+                  </button>
+                </div>
+              )
+            )}
+            {hayPdf && fotos.length > 0 && (
+              <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                Quita con ✕ las páginas con <strong>vuestros datos</strong> (sección I) y las que no tengan vacunas: irá más rápido.
+              </p>
             )}
             <p className="mt-2 text-center text-xs text-stone-500">
-              {fotos.length} de {MAX_PAGINAS} fotos como mucho
+              {fotos.length} de {MAX_PAGINAS} páginas como mucho
             </p>
           </section>
 
           {error && <p role="alert" className={avisoError}>{error}</p>}
 
-          <button type="button" onClick={leer} disabled={fotos.length === 0} className={botonPrincipal}>
-            Leer {fotos.length === 1 ? 'la foto' : fotos.length > 1 ? `las ${fotos.length} fotos` : 'la cartilla'}
+          <button type="button" onClick={leer} disabled={fotos.length === 0 || avance !== null} className={botonPrincipal}>
+            Leer {fotos.length === 1 ? 'la foto' : fotos.length > 1 ? `las ${fotos.length} páginas` : 'la cartilla'}
           </button>
         </>
       )}
@@ -225,7 +298,10 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
         <section className="tarjeta flex flex-col items-center gap-3 py-10 text-center" role="status">
           <span aria-hidden="true" className="animate-flotar text-5xl">🔎</span>
           <p className="font-semibold">Leyendo la cartilla…</p>
-          <p className="text-sm text-stone-500">Puede tardar hasta un minuto. No cierres la app.</p>
+          {avance && <p className="font-medium text-stone-600">{avance}</p>}
+          <p className="text-sm text-stone-500">
+            Puede tardar hasta un minuto{fotos.length > PAGINAS_POR_GRUPO && ` por cada ${PAGINAS_POR_GRUPO} páginas`}. No cierres la app.
+          </p>
         </section>
       )}
 
