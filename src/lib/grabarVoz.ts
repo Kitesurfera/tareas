@@ -5,6 +5,11 @@ import { supabase } from './supabase'
 // arreglar: el micrófono se abre pero no llega nada). Así que allí la app
 // graba lo que dices, nota sola cuándo te callas y se lo manda al servidor
 // (api/transcribir), que lo pasa a texto con la IA gratuita.
+//
+// Para no esperar: en cuanto haces una pausa ya se va pasando a texto lo
+// dicho. Si sigues hablando, eso no vale y se espera a la siguiente pausa;
+// si te has callado, el texto llega casi al momento. Y según cómo acabe
+// («…compra leche y» o «…compra leche») se da por terminado o se te espera.
 // El audio no se guarda en ningún sitio: ni en el móvil ni en el servidor.
 
 // ¿Se puede grabar en este navegador?
@@ -21,7 +26,10 @@ export function esApple(): boolean {
 // Cuánto (en segundos de audio) antes de decidir por nuestra cuenta.
 export const TIEMPOS = {
   calibrar: 0.3, // al principio, para saber cuánto ruido hay
-  silencio: 1.3, // callada después de hablar: se da por terminado
+  pausa: 0.5, // callada: se empieza a pasar a texto, por si has terminado
+  silencioCorto: 0.8, // callada, con el texto ya listo y la frase completa: terminado
+  silencio: 1.3, // callada, sin saber qué has dicho: se da por terminado
+  silencioLargo: 2.4, // callada con la frase a medias («leche y…»): se te espera
   primeraPalabra: 8, // sin oír nada: «no te he oído»
   maximo: 45, // como mucho, de una vez
   antes: 0.4, // lo que se guarda de antes de empezar a hablar
@@ -31,8 +39,17 @@ export const TIEMPOS = {
 const SIN_SONIDO_MS = 5000
 const MUESTRAS_WAV = 16000
 
+// Como mucho, cuántas pausas de una misma grabación se pasan a texto (cada
+// una cuenta como un uso).
+const MAX_PAUSAS = 4
+
+// Qué hacer tras una pausa, según el texto: terminar ya, esperar un poco más
+// (la frase está a medias) o, si ha fallado, lo de siempre.
+export type Veredicto = 'acabar' | 'esperar' | 'fallo'
+
 export type FinDeGrabacion =
-  | { wav: Blob; segundos: number }
+  // «hasta»: dónde acaba lo dicho; igual que en la pausa si no se ha hablado más.
+  | { wav: Blob; segundos: number; hasta: number }
   | { nada: true; porTiempo: boolean } // no se ha oído a nadie hablar
   | { error: string }
 
@@ -40,6 +57,8 @@ type Avisos = {
   alArrancar: () => void
   // 0 (silencio) a 1 (hablando fuerte), para enseñar que te oye.
   alOir: (nivel: number) => void
+  // En cada pausa, lo dicho hasta ahora, para irlo pasando a texto.
+  alPausar?: (wav: Blob, hasta: number) => Promise<Veredicto>
   alTerminar: (fin: FinDeGrabacion) => void
 }
 
@@ -82,6 +101,10 @@ export function grabar(avisos: Avisos): Grabacion {
   let seguidos = 0
   let inicioVoz = -1
   let ultimaVoz = -1
+  // La última pausa que se ha mandado a pasar a texto y qué ha salido.
+  let pausas = 0
+  let pausaEn = -1
+  let veredicto: Veredicto | 'pensando' = 'fallo'
 
   function soltar() {
     if (vigilante) clearTimeout(vigilante)
@@ -100,13 +123,36 @@ export function grabar(avisos: Avisos): Grabacion {
     if (fin) avisos.alTerminar(fin)
   }
 
-  function acabarConLoDicho() {
-    if (inicioVoz < 0) return acabar({ nada: true, porTiempo: false })
+  function loDicho() {
     const sr = ctx.sampleRate
     const desde = Math.max(0, inicioVoz - Math.round(TIEMPOS.antes * sr))
     const hasta = Math.min(muestras, ultimaVoz + Math.round(TIEMPOS.despues * sr))
     const audio = juntar(trozos, desde, hasta)
-    acabar({ wav: aWav(bajarA(audio, sr, MUESTRAS_WAV), MUESTRAS_WAV), segundos: audio.length / sr })
+    return { wav: aWav(bajarA(audio, sr, MUESTRAS_WAV), MUESTRAS_WAV), segundos: audio.length / sr, hasta: ultimaVoz }
+  }
+
+  function acabarConLoDicho() {
+    if (inicioVoz < 0) return acabar({ nada: true, porTiempo: false })
+    acabar(loDicho())
+  }
+
+  function empezarAPasar() {
+    if (!avisos.alPausar || pausas >= MAX_PAUSAS || pausaEn === ultimaVoz) return
+    pausas++
+    const esta = ultimaVoz
+    pausaEn = esta
+    veredicto = 'pensando'
+    void avisos.alPausar(loDicho().wav, esta).then((v) => {
+      if (pausaEn === esta) veredicto = v
+    })
+  }
+
+  // Cuánto silencio hace falta para dar por terminado.
+  function silencioQueBasta(): number {
+    if (pausaEn !== ultimaVoz) return TIEMPOS.silencio
+    if (veredicto === 'acabar') return TIEMPOS.silencioCorto
+    // Aún pasándose a texto: mientras llega, se puede seguir hablando.
+    return veredicto === 'fallo' ? TIEMPOS.silencio : TIEMPOS.silencioLargo
   }
 
   function escuchar(d: Float32Array) {
@@ -139,7 +185,11 @@ export function grabar(avisos: Avisos): Grabacion {
     avisos.alOir(Math.min(1, nivel / (umbral * 5)))
 
     const ahora = muestras / sr
-    if (inicioVoz >= 0 && ahora - ultimaVoz / sr > TIEMPOS.silencio) return acabarConLoDicho()
+    if (inicioVoz >= 0) {
+      const callada = ahora - ultimaVoz / sr
+      if (callada > TIEMPOS.pausa) empezarAPasar()
+      if (callada > silencioQueBasta()) return acabarConLoDicho()
+    }
     if (inicioVoz < 0 && ahora > TIEMPOS.primeraPalabra) return acabar({ nada: true, porTiempo: true })
     if (ahora > TIEMPOS.maximo) return acabarConLoDicho()
   }
@@ -228,8 +278,21 @@ export function aWav(audio: Float32Array, muestrasPorSegundo: number): Blob {
   return new Blob([b.buffer], { type: 'audio/wav' })
 }
 
+// ¿Se ha quedado la frase a medias? («leche y», «el martes a las», «tengo que»)
+const A_MEDIAS = /(?:^|[\s,])(?:y|e|o|u|ni|de|del|la|el|los|las|lo|un|una|unos|unas|que|a|al|con|sin|para|por|en|mi|mis|tu|su|sus|se|me|te|le|les|nos|es|son|pero|porque|también|tambien|como|cuando|si|hay|tengo|tenemos|este|esta|ese|esa|más|entre|hasta|desde|sobre|cada|eh|em|pues|bueno|entonces)$/i
+export function estaAMedias(texto: string): boolean {
+  const t = texto.trim()
+  return t === '' || /(?:,|\.\.\.|…|-)$/.test(t) || A_MEDIAS.test(t.replace(/[.!?]+$/, ''))
+}
+
+// «Despierta» el servidor al empezar a grabar (sin mandar nada): así está
+// listo cuando te callas.
+export function despertarDictado() {
+  void fetch('/api/transcribir').catch(() => {})
+}
+
 // Se lo manda al servidor y devuelve lo que has dicho (puede ser '').
-export async function pasarATexto(wav: Blob): Promise<string> {
+export async function pasarATexto(wav: Blob, senal?: AbortSignal): Promise<string> {
   if (!supabase) throw new Error('Sin conexión.')
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
@@ -240,6 +303,7 @@ export async function pasarATexto(wav: Blob): Promise<string> {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'audio/wav' },
       body: wav,
+      signal: senal,
     })
   } catch {
     throw new Error('Para dictar hace falta conexión a internet.')

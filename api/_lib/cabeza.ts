@@ -12,7 +12,7 @@
 //   es la app la que busca esa tarea entre las vuestras.
 // OJO: se ejecuta en el SERVIDOR (funciones de Vercel), nunca en el móvil.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { resolverCuando, resolverPasado } from './cuando.js'
+import { rango, resolverCuando, resolverPasado, resolverRepeticion, suenaIgual, type UnidadRepetir } from './cuando.js'
 import { respuestaDeError } from './ia.js'
 import { CATEGORIAS, type Categoria } from './tareaNatural.js'
 
@@ -40,6 +40,7 @@ export type Propuesta = { nota: string } & (
       responsable_id: string | null
       mascota_id: string | null
       detalles: string | null
+      repetir: { cada: number; unidad: UnidadRepetir } | null
     }
   | { destino: 'compra'; nombre: string; cantidad: string | null }
   | { destino: 'plan'; nombre: string; categoria_id: string | null }
@@ -60,7 +61,7 @@ export type Propuesta = { nota: string } & (
   | { destino: 'programar'; plan: string; fecha: string | null }
   | { destino: 'plantilla'; que: string; fecha: string | null }
   // --- Cambiar lo que ya existe (la app busca a qué se refiere)
-  | { destino: 'hecho'; que: string }
+  | { destino: 'hecho'; que: string; fecha: string | null }
   | { destino: 'mover'; que: string; fecha: string | null }
   | { destino: 'ayuda'; que: string | null; para_id: string | null }
   | { destino: 'comprado'; que: string }
@@ -71,8 +72,8 @@ export type Propuesta = { nota: string } & (
 // Las preguntas que sabe contestar la app (la respuesta la busca la app).
 export type Pregunta =
   | { tipo: 'que_toca'; quien: string; desde: string; hasta: string }
-  | { tipo: 'cuando' | 'ultima_vez'; que: string }
-  | { tipo: 'gasto' | 'compra' | 'planes' | 'que_ver' | 'viajes' | 'fechas' }
+  | { tipo: 'cuando' | 'ultima_vez' | 'quien' | 'buscar'; que: string }
+  | { tipo: 'atrasado' | 'gasto' | 'compra' | 'planes' | 'que_ver' | 'viajes' | 'fechas' }
   | { tipo: 'peso'; mascota_id: string | null }
 
 // Sin saltos de línea ni comillas: un nombre no puede «colar» instrucciones.
@@ -99,7 +100,7 @@ Categorías de planes: ${lista(c.categoriasPlan)}.`
 }
 
 // Todo lo que se puede hacer (igual para la bandeja y para el asistente).
-const DESTINOS = `- "tarea" (algo que hay que hacer una vez): «titulo» (empieza por un verbo en infinitivo, sin la fecha ni quién), «cuando» (las palabras exactas de la fecha, o null), «categoria» (casa, mascota, plantas, coche, papeleo u otros), «responsable» (nombre de una persona del hogar, «yo» o null), «mascota» (nombre o null), «detalles» (o null).
+const DESTINOS = `- "tarea" (algo que hay que hacer una vez): «titulo» (empieza por un verbo en infinitivo, sin la fecha ni quién), «cuando» (las palabras exactas de la fecha, o null), «categoria» (casa, mascota, plantas, coche, papeleo u otros), «responsable» (nombre de una persona del hogar, «yo» o null), «mascota» (nombre), «detalles» (lo demás que haya dicho y sirva: la hora, un teléfono, el sitio), «repite» (si se repite, las palabras: «cada mes», «todos los lunes»).
 - "compra" (algo que comprar en la compra de casa; una cosa por objeto): «nombre», «cantidad» (o null).
 - "plan" (una idea de algo que hacer juntas por gusto, sin día: una exposición, una excursión, un restaurante): «nombre», «categoria» (una de las categorías de planes o null).
 - "programar" (poner un plan en el calendario un día concreto: «el sábado vamos al museo»): «plan» (nombre del plan), «cuando».
@@ -117,47 +118,81 @@ const DESTINOS = `- "tarea" (algo que hay que hacer una vez): «titulo» (empiez
 - "documento" (un documento que caduca: DNI, pasaporte, carné, ITV, garantía…): «titulo», «tipo» (identidad, seguro, coche, casa, salud, mascota, garantia u otros), «caduca» (palabras de la fecha en que caduca, o null), «de» (nombre de alguien del hogar o null).
 - "viaje" (alguien de casa se va fuera unos días): «quienes» (lista de nombres, «yo» o «todas»), «ida», «vuelta» (palabras de las fechas), «lugar» (o null).
 - "plantilla" (organizar algo grande que tiene muchas cosas que preparar: una mudanza, un viaje, una fiesta, Navidad, una barbacoa, una boda…): «que» (qué es, en una o dos palabras: «mudanza», «barbacoa»), «cuando».
-- "hecho" (algo pendiente que YA ha hecho: «ya he llamado al fontanero», «le he dado la pastilla a Luna»): «que» (la tarea dicha como estaría apuntada, en infinitivo: «Llamar al fontanero»).
+- "hecho" (algo pendiente que YA ha hecho: «ya he llamado al fontanero», «le he dado la pastilla a Luna»): «que» (la tarea dicha como estaría apuntada, en infinitivo: «Llamar al fontanero»), «cuando» (si no ha sido hoy: «ayer», «el lunes»).
 - "mover" (cambiar el día de algo pendiente): «que» (la tarea, en infinitivo), «cuando» (el día nuevo).
 - "ayuda" (pedir a otra persona de casa que haga sus tareas porque no puede: «hoy no puedo, que lo haga Bea»): «que» (qué tarea, en infinitivo, o null si es todo lo de hoy), «para» (nombre).
 - "comprado" (ya ha comprado algo de la lista de la compra; una cosa por objeto): «que».
 - "pausa" (no quiere avisos en el móvil unos días): «hasta» (palabras de la fecha), o «quitar»: true para volver a tener avisos.`
 
+// Lo fijo va al principio y lo que cambia (el día, los nombres) al final:
+// así Cloudflare puede reutilizar lo ya leído y contesta antes. Y pedirle que
+// no escriba los datos vacíos acorta la respuesta, que es lo que más tarda.
+const COMO_CONTESTAR = 'Contesta SOLO con un objeto JSON en una línea, sin texto antes ni después y sin ```. No escribas los datos que no sepas (nada de null)'
+
 export function instrucciones(hoy: string, c: Contexto): string {
   return `Ayudas a una persona a «vaciar la cabeza»: te pasa notas rápidas que apuntó en su bandeja y tú propones dónde va cada cosa en la app de su hogar. Ella lo revisará todo antes de guardar: es mejor dejar un dato vacío que inventarlo. No añadas cosas que no estén en las notas.
-
-${quienEres(hoy, c)}
 
 Cada nota puede tener una cosa o varias («pilas y leche» son dos cosas de la compra). Para cada cosa, un objeto con «nota» (el número de la nota) y «destino», más sus datos:
 ${DESTINOS}
 - "otro" (si no encaja en nada): «texto».
 
-Contesta SOLO con un objeto JSON, sin texto antes ni después y sin \`\`\`:
-{"cosas": [{"nota": 1, "destino": "compra", "nombre": "Pilas", "cantidad": null}]}`
+${COMO_CONTESTAR}:
+{"cosas": [{"nota": 1, "destino": "compra", "nombre": "Pilas"}]}
+
+${quienEres(hoy, c)}`
 }
 
 export function instruccionesAsistente(hoy: string, c: Contexto): string {
   return `Eres el asistente de una app para organizar un hogar (tareas, casa, mascota, plantas, planes, regalos, seguros y documentos). La persona te dice algo escrito o dictado y tú lo conviertes en ACCIONES (crear o cambiar algo en la app) y PREGUNTAS (lo que quiere saber). Ella lo revisará todo antes de guardar: es mejor dejar un dato vacío que inventarlo. No añadas cosas que no haya dicho. Tú no conoces sus tareas ni sus datos: nunca contestes tú las preguntas.
 
-${quienEres(hoy, c)}
-
 Acciones: una lista «cosas», cada una con «destino» y sus datos:
 ${DESTINOS}
 
 Preguntas: una lista «preguntas», cada una con «tipo»:
-- "que_toca" (qué hay que hacer): «quien» («yo», un nombre o «todas»), «cuando» (palabras: «hoy», «mañana», «esta semana», «el viernes»… o null).
+- "que_toca" (qué hay que hacer): «quien» («yo», un nombre, «todas» o «nadie» para lo que no tiene a nadie asignado), «cuando» (palabras: «hoy», «mañana», «esta semana», «el viernes»…).
+- "atrasado" (qué se ha quedado sin hacer).
 - "cuando" (cuándo toca o caduca algo): «que» («la vacuna de Luna», «el seguro del coche»).
+- "quien" (a quién le toca algo): «que».
 - "ultima_vez" (cuándo se hizo algo por última vez): «que».
+- "buscar" (dónde está algo apuntado o si lo tienen: un documento, una idea, una nota): «que».
 - "gasto" (cuánto pagan de seguros y suscripciones).
 - "compra" (qué hay en la lista de la compra).
 - "planes" (qué planes tienen o qué podrían hacer).
 - "que_ver" (qué película o serie ver).
 - "viajes" (quién está o estará de viaje).
 - "fechas" (próximos cumpleaños y fechas especiales).
-- "peso" (cuánto pesa la mascota): «mascota» (o null).
+- "peso" (cuánto pesa la mascota): «mascota».
 
-Contesta SOLO con un objeto JSON, sin texto antes ni después y sin \`\`\`:
-{"cosas": [{"destino": "compra", "nombre": "Leche", "cantidad": null}], "preguntas": [{"tipo": "que_toca", "quien": "yo", "cuando": "hoy"}]}`
+Cómo entenderla:
+- Si está dictado, puede haber palabras mal oídas: usa los nombres de su casa que se parezcan y quita muletillas y repeticiones. Si se corrige sobre la marcha («el lunes, no, el martes»), vale lo último.
+- Una frase puede tener varias cosas: «he regado el ficus, compra pan y ¿qué me toca mañana?» son dos acciones y una pregunta.
+- «Tengo que comprar leche» es "compra"; «comprar un regalo», «comprar entradas» o algo que no es del súper es "tarea".
+- Lo que ya está hecho («ya he…», «he…», «acabo de…») es "hecho", "comprado" o "cuidado_hecho", nunca una tarea nueva.
+- Si te digo lo que ha dicho justo antes, úsalo para entender «eso», «también» o «¿y mañana?». Si ahora lo CORRIGE («mejor el martes», «que lo haga Bea») y no estaba guardado, escribe otra vez todas las cosas de antes, ya corregidas, y añade "corrige": true. Si ya estaba guardado, cambia solo lo que dice (con "mover" si es el día). Si es algo nuevo, no repitas lo de antes.
+
+${COMO_CONTESTAR}. Ejemplos:
+«Leche y dos barras de pan, ¿y a quién le toca la basura?» → {"cosas": [{"destino": "compra", "nombre": "Leche"}, {"destino": "compra", "nombre": "Pan", "cantidad": "2 barras"}], "preguntas": [{"tipo": "quien", "que": "la basura"}]}
+«Pagar el alquiler el 1 de cada mes» → {"cosas": [{"destino": "tarea", "titulo": "Pagar el alquiler", "cuando": "el día 1", "repite": "cada mes", "categoria": "papeleo"}]}
+«Pide cita en el dentista mañana a las cinco» → {"cosas": [{"destino": "tarea", "titulo": "Pedir cita en el dentista", "cuando": "mañana", "detalles": "A las 17:00", "categoria": "otros"}]}
+
+${quienEres(hoy, c)}`
+}
+
+// Lo que ha dicho justo antes, para entender «mejor el martes» o «¿y mañana?».
+export type Antes = { texto: string; guardado: boolean }
+
+export function leerAntes(valor: unknown): Antes[] {
+  if (!Array.isArray(valor)) return []
+  return valor
+    .slice(-2)
+    .map((x) => (x ?? {}) as Record<string, unknown>)
+    .filter((x) => typeof x.texto === 'string' && x.texto.trim())
+    .map((x) => ({ texto: String(x.texto).replace(/\s+/g, ' ').trim().slice(0, 600), guardado: x.guardado === true }))
+}
+
+export function loQueDice(dicho: string, antes: Antes[]): string {
+  const previo = antes.map((a) => `Justo antes ha dicho (${a.guardado ? 'ya guardado' : 'sin guardar'}): ${a.texto}\n`).join('')
+  return `${previo}Lo que dice${previo ? ' ahora' : ''}: ${dicho}`
 }
 
 // ---------------------------------------------------------------------
@@ -176,11 +211,20 @@ function texto(valor: unknown, maximo: number): string | null {
 
 const conMayuscula = (frase: string) => frase.charAt(0).toUpperCase() + frase.slice(1)
 
+const solo = <T,>(cosas: T[]): T | undefined => (cosas.length === 1 ? cosas[0] : undefined)
+
 function buscar<T extends { nombre: string }>(cosas: T[], nombre: unknown): T | undefined {
   const t = texto(nombre, 60)
   if (!t) return undefined
   const buscado = normalizar(t)
-  return cosas.find((x) => normalizar(x.nombre) === buscado) ?? cosas.find((x) => normalizar(x.nombre).split(' ')[0] === buscado.split(' ')[0])
+  const sinArticulo = buscado.replace(/^(el|la|los|las|al|del|mi|nuestr[oa]) /, '')
+  const primera = (x: T) => normalizar(x.nombre).split(' ')[0]
+  return (
+    cosas.find((x) => normalizar(x.nombre) === buscado || normalizar(x.nombre) === sinArticulo) ??
+    cosas.find((x) => primera(x) === sinArticulo.split(' ')[0]) ??
+    // Dictado con alguna letra cambiada («Fikus»): solo si no hay duda.
+    solo(cosas.filter((x) => suenaIgual(normalizar(x.nombre), sinArticulo) || suenaIgual(primera(x), sinArticulo.split(' ')[0])))
+  )
 }
 
 function entero(valor: unknown, desde: number, hasta: number): number | null {
@@ -241,15 +285,20 @@ function propuesta(x: Objeto, nota: Nota, hoy: string, c: Contexto): Propuesta |
       let categoria: Categoria = CATEGORIAS.find((k) => k === normalizar(String(x.categoria ?? ''))) ?? 'otros'
       const mascota = buscar(c.mascotas, x.mascota)
       if (mascota) categoria = 'mascota'
+      // Lo que se repite necesita una fecha: sin decirla, empieza el día que nombra («todos los lunes») u hoy.
+      const repite = texto(x.repite, 60)
+      const repetir = resolverRepeticion(repite)
+      const fecha = resolverCuando(cuando, hoy) ?? (repetir ? (resolverCuando(repite, hoy) ?? hoy) : null)
       return {
         nota: n,
         destino: 'tarea',
         titulo: conMayuscula(titulo),
-        fecha: resolverCuando(cuando, hoy),
+        fecha,
         categoria,
         responsable_id: persona(c, x.responsable)?.id ?? null,
         mascota_id: mascota?.id ?? null,
         detalles: texto(x.detalles, 500),
+        repetir,
       }
     }
     case 'compra': {
@@ -406,7 +455,7 @@ function propuesta(x: Objeto, nota: Nota, hoy: string, c: Contexto): Propuesta |
     }
     case 'hecho': {
       const que = texto(x.que, 120)
-      return que ? { nota: n, destino: 'hecho', que } : sin()
+      return que ? { nota: n, destino: 'hecho', que, fecha: resolverPasado(texto(x.cuando, 60), hoy) } : sin()
     }
     case 'mover': {
       const que = texto(x.que, 120)
@@ -459,40 +508,22 @@ export function validarReparto(datos: unknown, notas: Nota[], hoy: string, c: Co
 // El asistente: acciones y preguntas de un solo mensaje
 // ---------------------------------------------------------------------
 
-const domingoDe = (fecha: string) => sumarDias(fecha, (7 - new Date(`${fecha}T00:00:00Z`).getUTCDay()) % 7)
-
-// «hoy», «mañana», «esta semana», «la semana que viene», «el finde», «el viernes»…
-function rango(cuando: string | null, hoy: string): { desde: string; hasta: string } {
-  const t = ` ${normalizar(cuando ?? '')} `
-  if (!cuando || / hoy /.test(t)) return { desde: hoy, hasta: hoy }
-  if (/ (semana que viene|proxima semana|semana proxima) /.test(t)) {
-    const lunes = resolverCuando('la semana que viene', hoy) ?? hoy
-    return { desde: lunes, hasta: sumarDias(lunes, 6) }
-  }
-  // (Antes que «semana»: «el fin de semana» también lleva esa palabra.)
-  if (/ (fin de semana|finde) /.test(t)) {
-    const sabado = resolverCuando(cuando, hoy) ?? hoy
-    return { desde: sabado, hasta: domingoDe(sabado) }
-  }
-  if (/ (esta semana|semana) /.test(t)) return { desde: hoy, hasta: domingoDe(hoy) }
-  if (/ (este mes|mes) /.test(t)) return { desde: hoy, hasta: resolverCuando('este mes', hoy) ?? hoy }
-  const dia = resolverCuando(cuando, hoy)
-  return dia ? { desde: dia, hasta: dia } : { desde: hoy, hasta: hoy }
-}
-
 function pregunta(x: Objeto, hoy: string, c: Contexto): Pregunta | null {
   const tipo = typeof x.tipo === 'string' ? normalizar(x.tipo).replace(/ /g, '_') : ''
   switch (tipo) {
     case 'que_toca': {
-      const q = texto(x.quien, 60)
-      const quien = !q || ['yo', 'mi', 'me'].includes(normalizar(q)) ? 'yo' : ['todas', 'todos', 'nosotras', 'nosotros', 'casa'].includes(normalizar(q)) ? 'todas' : (buscar(c.personas, q)?.id ?? 'yo')
+      const q = typeof x.quien === 'string' && normalizar(x.quien) === 'nadie' ? 'nadie' : texto(x.quien, 60)
+      const quien = !q || ['yo', 'mi', 'me'].includes(normalizar(q)) ? 'yo' : ['todas', 'todos', 'nosotras', 'nosotros', 'casa'].includes(normalizar(q)) ? 'todas' : normalizar(q) === 'nadie' ? 'nadie' : (buscar(c.personas, q)?.id ?? 'yo')
       return { tipo: 'que_toca', quien, ...rango(texto(x.cuando, 60), hoy) }
     }
     case 'cuando':
-    case 'ultima_vez': {
+    case 'ultima_vez':
+    case 'quien':
+    case 'buscar': {
       const que = texto(x.que, 120)
       return que ? { tipo, que } : null
     }
+    case 'atrasado':
     case 'gasto':
     case 'compra':
     case 'planes':
@@ -509,7 +540,7 @@ function pregunta(x: Objeto, hoy: string, c: Contexto): Pregunta | null {
   }
 }
 
-export function validarAsistente(datos: unknown, dicho: string, hoy: string, c: Contexto): { acciones: Propuesta[]; preguntas: Pregunta[] } {
+export function validarAsistente(datos: unknown, dicho: string, hoy: string, c: Contexto, hayAntes = false): { acciones: Propuesta[]; preguntas: Pregunta[]; corrige: boolean } {
   const nota: Nota = { id: 'dicho', texto: dicho }
   const o = esObjeto(datos) ? datos : {}
   const cosas = Array.isArray(o.cosas) ? o.cosas : []
@@ -526,7 +557,13 @@ export function validarAsistente(datos: unknown, dicho: string, hoy: string, c: 
     // Sin repetir la misma pregunta.
     if (p && !preguntas.some((q) => JSON.stringify(q) === JSON.stringify(p))) preguntas.push(p)
   }
-  return { acciones, preguntas }
+  // Si solo hay una cosa con fecha y la IA se ha dejado el día que sí se ha
+  // dicho («llamar al banco el jueves»), se pone.
+  const [unica] = acciones
+  if (acciones.length === 1 && preguntas.length === 0 && (unica.destino === 'tarea' || unica.destino === 'mover' || unica.destino === 'programar') && !unica.fecha) {
+    unica.fecha = resolverCuando(dicho, hoy)
+  }
+  return { acciones, preguntas, corrige: hayAntes && acciones.length > 0 && verdad(o.corrige) }
 }
 
 

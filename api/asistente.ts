@@ -4,7 +4,8 @@
 // no conoce vuestras tareas ni contesta las preguntas. La app busca a qué
 // tarea te refieres y calcula las respuestas con vuestros datos, en el
 // móvil. Nada se guarda sin que la persona lo confirme.
-//
+// Lo más sencillo («¿qué me toca hoy?», «apunta leche») ni siquiera pasa por
+// aquí: lo entiende el móvil al momento (src/lib/entender.ts).
 //
 // Con { modo: 'repartir', notas } hace «✨ Repartir con la IA» de la bandeja:
 // propone dónde va cada nota (ver repartirLaBandeja, abajo). Van en la misma
@@ -17,7 +18,7 @@
 // - En el registro nunca se apunta el texto, solo números.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
-import { apuntarUsoCabeza, esUuid, instrucciones, instruccionesAsistente, leerContexto, notasNumeradas, validarAsistente, validarReparto, type Nota } from './_lib/cabeza.js'
+import { apuntarUsoCabeza, esUuid, instrucciones, instruccionesAsistente, leerAntes, leerContexto, loQueDice, notasNumeradas, validarAsistente, validarReparto, type Nota } from './_lib/cabeza.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error } from './_lib/ia.js'
 
 // Compartido entre el asistente y repartir: los dos cuentan como «cabeza».
@@ -25,6 +26,12 @@ const MAX_USOS_AL_DIA = 60
 const MAX_LETRAS = 600
 const MAX_NOTAS = 30
 const MAX_LETRAS_NOTAS = 4000
+
+// Al abrir el asistente, la app «despierta» el servidor con esto (sin datos
+// ni sesión): si llevaba un rato parado, no hay que esperar luego.
+export function GET(): Response {
+  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+}
 
 export async function POST(request: Request): Promise<Response> {
   // 1. ¿Quién eres y de qué hogar?
@@ -45,6 +52,8 @@ export async function POST(request: Request): Promise<Response> {
   const contexto = leerContexto(cuerpo.contexto)
   if (!contexto) return error('Faltan datos del hogar. Recarga la app y prueba otra vez.', 400)
 
+  const antes = leerAntes(cuerpo.antes)
+
   // 3. Claves de Cloudflare y límite al día por hogar.
   const faltaAlgo = faltaConfigurarLaIA()
   if (faltaAlgo) return faltaAlgo
@@ -56,14 +65,14 @@ export async function POST(request: Request): Promise<Response> {
   const respuesta = await preguntarALaIA({
     etiqueta: 'Asistente',
     instrucciones: instruccionesAsistente(hoy, contexto),
-    contenido: `Lo que dice: ${dicho}`,
+    contenido: loQueDice(dicho, antes),
     maxTokens: 1500,
     mensajes: { largo: 'Es mucho de una vez para la IA. Guárdalo en la bandeja y repártelo luego.' },
   })
   if ('error' in respuesta) return respuesta.error
-  const { acciones, preguntas } = validarAsistente(respuesta.datos, dicho, hoy, contexto)
+  const { acciones, preguntas, corrige } = validarAsistente(respuesta.datos, dicho, hoy, contexto, antes.length > 0)
   console.log('Asistente', { letras: dicho.length, acciones: acciones.length, preguntas: preguntas.length })
-  return Response.json({ hoy, acciones, preguntas })
+  return Response.json({ hoy, acciones, preguntas, corrige })
 }
 
 // «✨ Repartir con la IA» de la bandeja: recibe tus notas y la IA propone

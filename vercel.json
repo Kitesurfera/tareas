@@ -117,6 +117,7 @@
       "schedule": "0 20 * * 0"
     }
   ],
+  "regions": ["dub1"],
   "functions": {
     "api/leer-cartilla.ts": {
       "maxDuration": 60

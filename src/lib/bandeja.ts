@@ -3,6 +3,7 @@ import { pedirAyuda } from './ayuda'
 import { mensajeDeError } from './errores'
 import { hoyComoTexto } from './fechas'
 import { programar, type Plan } from './planes'
+import type { UnidadRepetir } from './repetir'
 import { supabase } from './supabase'
 import type { Categoria, TipoTratamiento } from './tipos'
 import type { TipoDocumento } from './documentos'
@@ -20,7 +21,7 @@ export type TipoFechaBandeja = 'cumpleanos' | 'aniversario' | 'otra'
 
 // Lo que devuelve el servidor para cada cosa (ver api/_lib/cabeza.ts).
 export type Propuesta = { nota: string } & (
-  | { destino: 'tarea'; titulo: string; fecha: string | null; categoria: Categoria; responsable_id: string | null; mascota_id: string | null; detalles: string | null }
+  | { destino: 'tarea'; titulo: string; fecha: string | null; categoria: Categoria; responsable_id: string | null; mascota_id: string | null; detalles: string | null; repetir?: { cada: number; unidad: UnidadRepetir } | null }
   | { destino: 'compra'; nombre: string; cantidad: string | null }
   | { destino: 'plan'; nombre: string; categoria_id: string | null }
   | { destino: 'pelicula' | 'serie'; titulo: string }
@@ -43,7 +44,7 @@ export type Propuesta = { nota: string } & (
   | { destino: 'plantilla'; que: string; fecha: string | null; clave?: string | null }
   // --- Cambiar lo que ya existe: la IA dice «que» con palabras y la app
   //     busca a qué tarea o artículo se refiere (tarea_id, articulo_id…).
-  | { destino: 'hecho'; que: string; tarea_id?: string | null }
+  | { destino: 'hecho'; que: string; fecha?: string | null; tarea_id?: string | null }
   | { destino: 'mover'; que: string; fecha: string | null; tarea_id?: string | null }
   | { destino: 'ayuda'; que: string | null; para_id: string | null; tareas?: string[] }
   | { destino: 'comprado'; que: string; articulo_id?: string | null }
@@ -238,6 +239,8 @@ export async function guardarPropuesta(hogarId: string, p: Propuesta, extra: Ext
           fecha_limite: p.fecha,
           responsable_id: p.responsable_id,
           descripcion: p.detalles,
+          // 🔁 Para repetirse hace falta una fecha.
+          ...(p.repetir && p.fecha ? { repetir_cada: p.repetir.cada, repetir_unidad: p.repetir.unidad, repetir_desde: 'fecha' } : {}),
         }),
       )
     case 'compra':
@@ -388,7 +391,7 @@ export async function guardarPropuesta(hogarId: string, p: Propuesta, extra: Ext
       return null
     case 'hecho':
       if (!p.tarea_id) return 'Elige qué tarea has hecho.'
-      return hacer(db.rpc('completar_tarea', { tarea_id: p.tarea_id, hecha_el: hoy }))
+      return hacer(db.rpc('completar_tarea', { tarea_id: p.tarea_id, hecha_el: p.fecha && p.fecha < hoy ? p.fecha : hoy }))
     case 'mover':
       if (!p.tarea_id) return 'Elige qué tarea cambiar.'
       if (!p.fecha) return 'Elige el día nuevo.'

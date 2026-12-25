@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { candidatosDe, objetivoInicial, SIN_GUARDAR, type Borrador, type DatosAcciones } from '../lib/acciones'
+import { candidatosDe, leerRepetir, objetivoInicial, SIN_GUARDAR, type Borrador, type DatosAcciones } from '../lib/acciones'
 import { DESTINOS, TIPOS_CUIDADO, infoDestino, type ContextoHogar, type Destino, type TipoCuidadoHecho, type TipoFechaBandeja, type TipoVencimientoBandeja } from '../lib/bandeja'
 import { TIPOS_DOCUMENTO, type TipoDocumento } from '../lib/documentos'
 import { fechaCorta } from '../lib/fechas'
 import { MESES, TIPOS_FECHA } from '../lib/regalos'
+import { RAPIDAS, cadaCuanto } from '../lib/repetir'
 import { ir } from '../lib/ruta'
 import { CATEGORIAS, TIPOS_TRATAMIENTO, type Categoria, type TipoTratamiento } from '../lib/tipos'
 import { campoBase } from './estilos'
@@ -70,7 +71,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
   )
   const cada = (texto = 'Cada cuántos días') =>
     etiqueta(texto, <input className={pequeno} value={b.frecuencia} onChange={(e) => onCambiar({ frecuencia: e.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" />, 'w-36')
-  const dia = (texto: string, valor: string, campo: 'fecha' | 'fecha2', ancho = 'flex-1 basis-40') =>
+  const dia = (texto: string, valor: string, campo: 'fecha' | 'fecha2', ancho = 'flex-1 basis-36') =>
     etiqueta(texto, <input type="date" className={pequeno} value={valor} onChange={(e) => onCambiar({ [campo]: e.target.value })} />, ancho)
 
   // ¿A qué se refiere? (tareas, artículos, planes o plantillas): los más parecidos primero.
@@ -155,7 +156,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
       {b.destino === 'tarea' && (
         <div className="flex flex-wrap gap-2">
           {dia('Fecha', b.fecha, 'fecha')}
-          {etiqueta('Quién', personas('Nadie en concreto', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-40')}
+          {etiqueta('Quién', personas('Nadie en concreto', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-36')}
           {etiqueta(
             'Tipo',
             <select className={pequeno} value={b.categoria} onChange={(e) => onCambiar({ categoria: e.target.value as Categoria })}>
@@ -165,8 +166,26 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
                 </option>
               ))}
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
+          {b.fecha &&
+            etiqueta(
+              '🔁 ¿Se repite?',
+              <select className={pequeno} value={b.repetir} onChange={(e) => onCambiar({ repetir: e.target.value })}>
+                <option value="">Una sola vez</option>
+                {RAPIDAS.map((r) => (
+                  <option key={`${r.cada} ${r.unidad}`} value={`${r.cada} ${r.unidad}`}>
+                    {cadaCuanto(r.cada, r.unidad)}
+                  </option>
+                ))}
+                {(() => {
+                  const r = leerRepetir(b.repetir)
+                  return r && !RAPIDAS.some((x) => x.cada === r.cada && x.unidad === r.unidad) ? <option value={b.repetir}>{cadaCuanto(r.cada, r.unidad)}</option> : null
+                })()}
+              </select>,
+              'flex-1 basis-36',
+            )}
+          {b.detalles && etiqueta('Detalles', <input className={pequeno} value={b.detalles} onChange={(e) => onCambiar({ detalles: e.target.value })} maxLength={500} />)}
           {b.fecha && <p className="w-full text-xs text-stone-500">📅 {fechaCorta(b.fecha)}</p>}
         </div>
       )}
@@ -201,7 +220,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
                 </option>
               ))}
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
           {etiqueta(
             'Día',
@@ -230,13 +249,13 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
       )}
       {b.destino === 'peso' && (
         <div className="flex flex-wrap gap-2">
-          {etiqueta('Mascota', lista('Elige…', contexto.mascotas, b.mascota, (v) => onCambiar({ mascota: v })), 'flex-1 basis-40')}
+          {etiqueta('Mascota', lista('Elige…', contexto.mascotas, b.mascota, (v) => onCambiar({ mascota: v })), 'flex-1 basis-36')}
           {etiqueta('Kilos (hoy)', <input className={pequeno} value={b.kg} onChange={(e) => onCambiar({ kg: e.target.value.replace(/[^\d,.]/g, '') })} inputMode="decimal" />, 'w-28')}
         </div>
       )}
       {(b.destino === 'cuidado_hecho' || b.destino === 'cuidado') && (
         <div className="flex flex-wrap gap-2">
-          {etiqueta('Planta', lista('Elige…', contexto.plantas, b.planta, (v) => onCambiar({ planta: v })), 'flex-1 basis-40')}
+          {etiqueta('Planta', lista('Elige…', contexto.plantas, b.planta, (v) => onCambiar({ planta: v })), 'flex-1 basis-36')}
           {etiqueta(
             b.destino === 'cuidado' ? 'Qué cuidado' : 'Qué se ha hecho',
             <select className={pequeno} value={b.tipoCuidado} onChange={(e) => onCambiar({ tipoCuidado: e.target.value as TipoCuidadoHecho })}>
@@ -246,7 +265,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
                 </option>
               ))}
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
           {b.destino === 'cuidado_hecho' && <p className="w-full text-xs text-stone-500">Se marcará como hecha la tarea pendiente de ese cuidado (hoy).</p>}
         </div>
@@ -255,7 +274,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
       {/* --- Lo que se repite: cada cuántos días y la próxima vez */}
       {(b.destino === 'rutina' || b.destino === 'tratamiento' || b.destino === 'cuidado') && (
         <div className="flex flex-wrap gap-2">
-          {b.destino === 'tratamiento' && etiqueta('Mascota', lista('Elige…', contexto.mascotas, b.mascota, (v) => onCambiar({ mascota: v })), 'flex-1 basis-40')}
+          {b.destino === 'tratamiento' && etiqueta('Mascota', lista('Elige…', contexto.mascotas, b.mascota, (v) => onCambiar({ mascota: v })), 'flex-1 basis-36')}
           {b.destino === 'tratamiento' &&
             etiqueta(
               'Tipo de tratamiento',
@@ -266,11 +285,11 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
                   </option>
                 ))}
               </select>,
-              'flex-1 basis-40',
+              'flex-1 basis-36',
             )}
           {cada()}
           {dia(b.destino === 'rutina' ? 'Primera vez' : 'Próxima vez', b.fecha, 'fecha')}
-          {b.destino !== 'tratamiento' && etiqueta('Quién', personas('Nadie en concreto', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-40')}
+          {b.destino !== 'tratamiento' && etiqueta('Quién', personas('Nadie en concreto', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-36')}
           {b.destino === 'rutina' && (
             <label className="flex w-full items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" className="h-5 w-5 accent-marca" checked={b.turnos} onChange={(e) => onCambiar({ turnos: e.target.checked })} />
@@ -281,7 +300,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
       )}
       {b.destino === 'planta' && (
         <div className="flex flex-wrap gap-2">
-          {etiqueta('Dónde (opcional)', <input className={pequeno} value={b.ubicacion} onChange={(e) => onCambiar({ ubicacion: e.target.value })} maxLength={40} />, 'flex-1 basis-40')}
+          {etiqueta('Dónde (opcional)', <input className={pequeno} value={b.ubicacion} onChange={(e) => onCambiar({ ubicacion: e.target.value })} maxLength={40} />, 'flex-1 basis-36')}
           {cada('Regar cada (días, opcional)')}
         </div>
       )}
@@ -293,7 +312,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
               <option value="seguro">📑 Seguro</option>
               <option value="suscripcion">💳 Suscripción</option>
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
           {dia('Se renueva', b.fecha, 'fecha')}
           {etiqueta(
@@ -306,7 +325,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
               <option value="12">Cada año</option>
               {b.meses && !['1', '3', '6', '12'].includes(b.meses) && <option value={b.meses}>Cada {b.meses} meses</option>}
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
           {etiqueta('Importe (€)', <input className={pequeno} value={b.importe} onChange={(e) => onCambiar({ importe: e.target.value.replace(/[^\d,.]/g, '') })} inputMode="decimal" />, 'w-28')}
           {etiqueta('Avisar (días antes)', <input className={pequeno} value={b.aviso} onChange={(e) => onCambiar({ aviso: e.target.value.replace(/\D/g, '').slice(0, 3) })} inputMode="numeric" placeholder="Sin aviso" />, 'w-36')}
@@ -323,10 +342,10 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
                 </option>
               ))}
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
           {dia('Caduca (opcional)', b.fecha, 'fecha')}
-          {etiqueta('De quién', personas('De todo el hogar', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-40')}
+          {etiqueta('De quién', personas('De todo el hogar', b.responsable, (v) => onCambiar({ responsable: v })), 'flex-1 basis-36')}
           <p className="w-full text-xs text-stone-500">Con fecha, os avisará un mes antes. Las fotos o el PDF se añaden luego en Dinero → Documentos.</p>
         </div>
       )}
@@ -370,7 +389,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
                   ))
                 })()}
             </select>,
-            'flex-1 basis-40',
+            'flex-1 basis-36',
           )}
           {dia('Día', b.fecha, 'fecha')}
           {!b.objetivo && etiqueta('Nombre del plan nuevo', <input className={pequeno} value={b.texto} onChange={(e) => onCambiar({ texto: e.target.value })} maxLength={80} />)}
@@ -405,7 +424,13 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
           )}
         </div>
       )}
-      {b.destino === 'hecho' && elegir('¿Cuál has hecho?', 'Ninguna de estas')}
+      {b.destino === 'hecho' && (
+        <div className="flex flex-wrap gap-2">
+          {elegir('¿Cuál has hecho?', 'Ninguna de estas')}
+          {/* La fecha solo importa en lo que se reprograma solo (rutinas, plantas, mascota…). */}
+          {datos?.tareas.find((t) => t.id === b.objetivo)?.automatica && dia('Cuándo', b.fecha, 'fecha')}
+        </div>
+      )}
       {b.destino === 'mover' && (
         <div className="flex flex-wrap gap-2">
           {elegir('¿Cuál cambias de día?', 'Ninguna de estas')}

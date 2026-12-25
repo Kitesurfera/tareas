@@ -87,6 +87,7 @@ async function llamarACloudflare(
   cuerpo: unknown,
   etiqueta: string,
   mensajes: Mensajes,
+  cabeceras: Record<string, string> = {},
 ): Promise<{ result: NonNullable<RespuestaCloudflare['result']> } | { error: Response }> {
   const faltaAlgo = faltaConfigurarLaIA()
   if (faltaAlgo) return { error: faltaAlgo }
@@ -97,7 +98,7 @@ async function llamarACloudflare(
   try {
     respuesta = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cuenta}/ai/run/${modelo}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json', ...cabeceras },
       body: JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(ESPERA_MAXIMA_MS),
     })
@@ -164,6 +165,9 @@ export async function preguntarALaIA(pregunta: Pregunta): Promise<{ datos: unkno
     },
     etiqueta,
     mensajes,
+    // Las preguntas del mismo tipo, al mismo ordenador de Cloudflare: así
+    // reutiliza las instrucciones que ya ha leído y contesta antes.
+    { 'x-session-affinity': `tareas-${etiqueta.toLowerCase()}` },
   )
   if ('error' in llamada) return llamada
   const { result } = llamada
@@ -190,7 +194,7 @@ export async function preguntarALaIA(pregunta: Pregunta): Promise<{ datos: unkno
 // entrenar; nosotros tampoco lo guardamos.
 const MODELO_VOZ = '@cf/openai/whisper-large-v3-turbo'
 
-export async function pasarATexto(audioBase64: string, etiqueta: string): Promise<{ texto: string } | { error: Response }> {
+export async function pasarATexto(audioBase64: string, etiqueta: string, pista?: string): Promise<{ texto: string } | { error: Response }> {
   const llamada = await llamarACloudflare(
     MODELO_VOZ,
     {
@@ -199,6 +203,8 @@ export async function pasarATexto(audioBase64: string, etiqueta: string): Promis
       language: 'es',
       // Que se salte los ratos de silencio (así se inventa menos cosas).
       vad_filter: true,
+      // Los nombres de casa, para que los escriba bien.
+      ...(pista ? { initial_prompt: pista } : {}),
       condition_on_previous_text: false,
     },
     etiqueta,

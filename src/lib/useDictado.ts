@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { esApple, grabar, pasarATexto, sePuedeGrabar, type Grabacion } from './grabarVoz'
+import { despertarDictado, esApple, estaAMedias, grabar, pasarATexto, sePuedeGrabar, type Grabacion } from './grabarVoz'
 
 // Dictar con la voz usando el reconocimiento del propio navegador (Chrome
 // en Android, Safari en iPhone…). No instala nada: si el navegador no lo
@@ -53,7 +53,8 @@ const NO_ARRANCA =
 export const ESPERAS = {
   arranque: 8000, // a que el micrófono arranque
   primeraPalabra: 10000, // a oír algo, ya con el micrófono abierto
-  silencio: 2500, // callada después de hablar: se da por terminado
+  silencio: 2000, // callada después de hablar: se da por terminado
+  completa: 900, // callada, y el navegador ya da la frase por buena
   parada: 1500, // a que el navegador confirme que ha parado
 }
 
@@ -173,9 +174,19 @@ export function useDictado(alTexto: (texto: string) => void) {
     setEscuchando(true)
     setAbriendo(true)
     setNivel(0)
+    despertarDictado()
     const esta = { g: null as unknown as Grabacion, vigente: true }
+    // Lo que se está pasando a texto desde la última pausa.
+    let enMarcha: { hasta: number; texto: Promise<string>; cortar: AbortController } | null = null
+    const pasar = (wav: Blob, hasta: number) => {
+      enMarcha?.cortar.abort()
+      const cortar = new AbortController()
+      enMarcha = { hasta, texto: pasarATexto(wav, cortar.signal), cortar }
+      return enMarcha.texto
+    }
     const terminarYa = (mensaje?: string) => {
       if (!esta.vigente) return
+      enMarcha?.cortar.abort()
       esta.vigente = false
       if (grabacion.current === esta) grabacion.current = null
       setEscuchando(false)
@@ -187,13 +198,25 @@ export function useDictado(alTexto: (texto: string) => void) {
     esta.g = grabar({
       alArrancar: () => esta.vigente && setAbriendo(false),
       alOir: (n) => esta.vigente && setNivel(Math.round(n * 4)),
+      alPausar: (wav, hasta) =>
+        pasar(wav, hasta).then(
+          (texto) => {
+            // Ya se va viendo lo que has dicho, aunque sigas hablando.
+            if (esta.vigente && enMarcha?.hasta === hasta && texto.trim()) avisar.current(texto.trim())
+            return estaAMedias(texto) ? 'esperar' : 'acabar'
+          },
+          () => 'fallo',
+        ),
       alTerminar: (fin) => {
         if (!esta.vigente) return
         if ('error' in fin) return terminarYa(fin.error)
         if ('nada' in fin) return terminarYa(fin.porTiempo ? MENSAJES['no-speech'] : undefined)
         setPasando(true)
         setNivel(null)
-        pasarATexto(fin.wav).then(
+        // Si no has dicho nada más desde la pausa, ese texto vale (y si
+        // falló, se intenta otra vez).
+        const yaEmpezado = enMarcha?.hasta === fin.hasta ? enMarcha.texto.catch(() => pasar(fin.wav, fin.hasta)) : pasar(fin.wav, fin.hasta)
+        yaEmpezado.then(
           (texto) => {
             if (!esta.vigente) return
             if (texto.trim()) avisar.current(texto.trim())
@@ -248,7 +271,8 @@ export function useDictado(alTexto: (texto: string) => void) {
         .join(' ')
       avisar.current(texto)
       // Si el navegador no se para solo al callarte, se para la app.
-      if (!s.parando) relojar(s, ESPERAS.silencio, () => pedirQuePare(s))
+      const completa = Array.from(e.results).every((x) => x.isFinal) && !estaAMedias(texto)
+      if (!s.parando) relojar(s, completa ? ESPERAS.completa : ESPERAS.silencio, () => pedirQuePare(s))
     }
     r.onerror = (e) => {
       if (!vigente() || e.error === 'aborted') return

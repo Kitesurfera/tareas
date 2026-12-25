@@ -1,7 +1,9 @@
 import type { TipoDocumento } from './documentos'
+import { suenaIgual } from '../../api/_lib/cuando'
 import { hoyComoTexto, sumarDias } from './fechas'
 import type { Plan } from './planes'
 import { SUGERIDAS, sugeridaParaPlan, type Plantilla } from './plantillas'
+import type { UnidadRepetir } from './repetir'
 import { supabase } from './supabase'
 import type { Categoria, TipoTratamiento } from './tipos'
 import type { ContextoHogar, Destino, Propuesta, TipoCuidadoHecho, TipoFechaBandeja, TipoVencimientoBandeja } from './bandeja'
@@ -55,6 +57,7 @@ export type Borrador = {
   planta: string
   tipoCuidado: TipoCuidadoHecho
   frecuencia: string // cada cuántos días
+  repetir: string // 🔁 de una tarea: «1 meses» ('' = una sola vez)
   meses: string // cada cuántos meses ('' = no se repite)
   importe: string
   aviso: string
@@ -91,14 +94,46 @@ export const palabras = (texto: string) =>
     .split(/[^a-z0-9ñ]+/)
     .filter((p) => p.length > 1 && !VACIAS.has(p))
 
-// Lo parecido que es «texto» a lo que se busca (0 = nada, 1 = todas las palabras).
+// Palabras que en casa quieren decir lo mismo.
+const SINONIMOS = [
+  ['sacar', 'tirar', 'bajar'],
+  ['limpiar', 'fregar', 'barrer', 'aspirar'],
+  ['lavadora', 'colada', 'ropa'],
+  ['coche', 'furgo', 'furgoneta', 'auto'],
+  ['medico', 'medica', 'doctor', 'doctora'],
+  ['veterinario', 'veterinaria', 'vete'],
+  ['pastilla', 'medicina', 'medicacion', 'medicamento'],
+  ['bano', 'banos', 'aseo', 'vater'],
+  ['super', 'supermercado', 'compra'],
+  ['pagar', 'abonar', 'ingresar'],
+  ['llamar', 'telefonear'],
+  ['regar', 'riego', 'agua'],
+  ['contrato', 'poliza', 'seguro'],
+].flatMap((grupo) => grupo.map((p) => [p, grupo] as const))
+const sinonimosDe = new Map(SINONIMOS)
+
+const IRREGULARES: Record<string, string> = { hecho: 'hacer', puesto: 'poner', escrito: 'escribir', visto: 'ver', abierto: 'abrir', roto: 'romper', vuelto: 'volver', devuelto: 'devolver', frito: 'freir', resuelto: 'resolver', saque: 'sacar', puse: 'poner', hice: 'hacer' }
+// «llamado» → «llamar», «recogido» → «recoger»: como están apuntadas las tareas.
+const enInfinitivo = (p: string) => IRREGULARES[p] ?? (p.length > 5 ? p.replace(/ado$/, 'ar').replace(/ido$/, 'er') : p)
+const pareceVerbo = (p: string) => p.length > 4 && /(ar|er|ir)$/.test(p)
+
+function mismaPalabra(a: string, b: string): boolean {
+  if (a.startsWith(b.slice(0, 5)) || b.startsWith(a.slice(0, 5))) return true
+  return suenaIgual(a, b) || Boolean(sinonimosDe.get(a)?.includes(b))
+}
+
+// Lo parecido que es «texto» a lo que se busca (0 = nada, 1 = todas las
+// palabras). Aguanta palabras mal dictadas («Fikus»), sinónimos («tirar la
+// basura») y formas del verbo («he llamado»). El verbo cuenta la mitad: lo
+// que distingue «llamar al banco» de «llamar al fontanero» es lo otro.
 export function parecido(buscado: string, texto: string): number {
-  const q = palabras(buscado)
-  const t = palabras(texto)
+  const q = palabras(buscado).map(enInfinitivo)
+  const t = palabras(texto).map(enInfinitivo)
   if (q.length === 0 || t.length === 0) return 0
-  const raiz = (p: string) => p.slice(0, 5)
-  const aciertos = q.filter((p) => t.some((x) => x.startsWith(raiz(p)) || p.startsWith(raiz(x)))).length
-  return aciertos / q.length
+  const peso = (p: string) => (q.length > 1 && pareceVerbo(p) ? 0.5 : 1)
+  const total = q.reduce((s, p) => s + peso(p), 0)
+  const aciertos = q.filter((p) => t.some((x) => mismaPalabra(p, x))).reduce((s, p) => s + peso(p), 0)
+  return aciertos / total
 }
 
 // Las más parecidas primero (como mucho 6), si se parecen algo.
@@ -226,6 +261,7 @@ export function desdePropuesta(p: Propuesta, datos: DatosAcciones | null = null)
     planta: '',
     tipoCuidado: 'riego',
     frecuencia: '',
+    repetir: '',
     meses: '',
     importe: '',
     aviso: '',
@@ -245,7 +281,7 @@ export function desdePropuesta(p: Propuesta, datos: DatosAcciones | null = null)
   const listo = (x: Borrador): Borrador => ({ ...x, ...objetivoInicial(x, datos) })
   switch (p.destino) {
     case 'tarea':
-      return { ...b, texto: p.titulo, fecha: p.fecha ?? '', responsable: p.responsable_id ?? '', categoria: p.categoria, mascota: p.mascota_id ?? '', detalles: p.detalles ?? '' }
+      return { ...b, texto: p.titulo, fecha: p.fecha ?? '', responsable: p.responsable_id ?? '', categoria: p.categoria, mascota: p.mascota_id ?? '', detalles: p.detalles ?? '', repetir: p.repetir ? `${p.repetir.cada} ${p.repetir.unidad}` : '' }
     case 'compra':
       return { ...b, texto: p.nombre, cantidad: p.cantidad ?? '' }
     case 'plan':
@@ -281,7 +317,7 @@ export function desdePropuesta(p: Propuesta, datos: DatosAcciones | null = null)
     case 'plantilla':
       return listo({ ...b, texto: p.que, que: p.que, fecha: p.fecha ?? '' })
     case 'hecho':
-      return listo({ ...b, texto: p.que, que: p.que })
+      return listo({ ...b, texto: p.que, que: p.que, fecha: p.fecha ?? hoyComoTexto() })
     case 'mover':
       return listo({ ...b, texto: p.que, que: p.que, fecha: p.fecha ?? '' })
     case 'ayuda':
@@ -293,6 +329,12 @@ export function desdePropuesta(p: Propuesta, datos: DatosAcciones | null = null)
     case 'sin_clasificar':
       return { ...b, texto: p.texto }
   }
+}
+
+// «3 meses» → { cada: 3, unidad: 'meses' }
+export function leerRepetir(valor: string): { cada: number; unidad: UnidadRepetir } | null {
+  const [cada, unidad] = valor.split(' ')
+  return Number(cada) >= 1 && unidad ? { cada: Number(cada), unidad: unidad as UnidadRepetir } : null
 }
 
 const enteroEntre = (valor: string, desde: number, hasta: number): number | null => {
@@ -310,7 +352,7 @@ export function aPropuesta(b: Borrador): Propuesta | { error: string } {
   const cada = enteroEntre(b.frecuencia, 1, 3650)
   switch (b.destino) {
     case 'tarea':
-      return { ...base, destino: 'tarea', titulo: texto.slice(0, 120), fecha: b.fecha || null, categoria: b.mascota ? 'mascota' : b.categoria, responsable_id: b.responsable || null, mascota_id: b.mascota || null, detalles: b.detalles.trim() || null }
+      return { ...base, destino: 'tarea', titulo: texto.slice(0, 120), fecha: b.fecha || null, categoria: b.mascota ? 'mascota' : b.categoria, responsable_id: b.responsable || null, mascota_id: b.mascota || null, detalles: b.detalles.trim() || null, repetir: leerRepetir(b.repetir) }
     case 'compra':
       return { ...base, destino: 'compra', nombre: texto.slice(0, 80), cantidad: b.cantidad.trim().slice(0, 30) || null }
     case 'plan':
@@ -376,7 +418,7 @@ export function aPropuesta(b: Borrador): Propuesta | { error: string } {
     case 'plantilla':
       return { ...base, destino: 'plantilla', que: texto, fecha: b.fecha || null, clave: b.objetivo || null }
     case 'hecho':
-      return { ...base, destino: 'hecho', que: b.que, tarea_id: b.objetivo || null }
+      return { ...base, destino: 'hecho', que: b.que, fecha: b.fecha || null, tarea_id: b.objetivo || null }
     case 'mover':
       return { ...base, destino: 'mover', que: b.que, fecha: b.fecha || null, tarea_id: b.objetivo || null }
     case 'ayuda':
