@@ -16,7 +16,7 @@ export function FotoPlanta({ planta, enlace, tamano = 'pequena' }: Props) {
   const wiki = usePaginaDePlanta(planta)
   const [rota, setRota] = useState<string | null>(null)
   const grande = tamano === 'grande'
-  const medidas = grande ? 'aspect-[4/3] w-full rounded-2xl' : 'h-14 w-14 rounded-2xl'
+  const medidas = grande ? 'aspect-[4/3] w-full rounded-2xl' : 'h-14 w-14 max-[359px]:h-10 max-[359px]:w-10 rounded-2xl'
   const deWikipedia = grande ? wiki?.imagenGrande : wiki?.imagen
   const src = enlace && enlace !== rota ? enlace : deWikipedia && deWikipedia !== rota ? deWikipedia : null
 

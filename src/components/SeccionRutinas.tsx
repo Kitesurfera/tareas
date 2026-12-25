@@ -8,7 +8,7 @@ import type { Nombres } from '../lib/useNombres'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonSecundario } from './estilos'
 import { usePublicarResumen } from '../lib/resumenes'
-import { Desplegable, Vacio } from './Piezas'
+import { BotonHecho, Desplegable, Encargada, Vacio } from './Piezas'
 
 type Fila = {
   rutina: Rutina
@@ -88,7 +88,7 @@ export function SeccionRutinas({ nombres }: { nombres: Nombres }) {
   const paraHoy = (filas ?? []).filter((f) => f.pendiente?.fecha_limite && diasHasta(f.pendiente.fecha_limite) <= 0)
   const atrasadas = paraHoy.some((f) => diasHasta(f.pendiente!.fecha_limite!) < 0)
   const siguiente = (filas ?? []).find((f) => f.pendiente?.fecha_limite)
-  usePublicarResumen('casa-rutinas', filas ? paraHoy.length : undefined, atrasadas)
+  usePublicarResumen('casa-rutinas', filas ? paraHoy.length : undefined, atrasadas, filas ? (filas.length === 0 ? 'Ninguna aún' : paraHoy.length > 0 ? `${paraHoy.length} para hoy` : 'Al día ✓') : undefined)
   const resumen =
     filas === null
       ? 'Lo que hay que hacer cada cierto tiempo'
@@ -101,7 +101,7 @@ export function SeccionRutinas({ nombres }: { nombres: Nombres }) {
             : `${filas.length} ${filas.length === 1 ? 'rutina' : 'rutinas'}`
 
   return (
-    <Desplegable id="casa-rutinas" dibujo="🔄" titulo="Rutinas" resumen={resumen} color="casa">
+    <Desplegable id="casa-rutinas" dibujo="🔄" titulo="Rutinas" resumen={resumen} resumenBaldosa={null} color="casa">
 
       {filas === null && !error && <p className="mt-3 text-sm text-stone-400">Cargando…</p>}
       {filas?.length === 0 && (
@@ -118,7 +118,7 @@ export function SeccionRutinas({ nombres }: { nombres: Nombres }) {
             const encargada = nombres.responsable(rutina.responsable_id)
             return (
               <li key={rutina.id} className="py-3">
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => ir(`/casa/rutinas/${rutina.id}/editar`)}
@@ -127,30 +127,27 @@ export function SeccionRutinas({ nombres }: { nombres: Nombres }) {
                   >
                     <span className="block font-medium">{rutina.nombre}</span>
                     <span className="block text-sm text-stone-500">
-                      {textoFrecuencia(rutina.frecuencia_dias).replace('cada', 'Cada')} ·{' '}
-                      {rutina.turnos
-                        ? `🔄 Turnos${entre(rutina.participantes)} · le toca a ${encargada === 'Tú' ? 'ti' : (encargada ?? 'alguien')}`
-                        : (encargada ?? 'Sin responsable')}
+                      {pendiente?.fecha_limite && (
+                        <>
+                          <span className={`font-medium ${colorDeFecha(pendiente.fecha_limite)}`}>{cuandoToca(pendiente.fecha_limite)}</span> ·{' '}
+                        </>
+                      )}
+                      {textoFrecuencia(rutina.frecuencia_dias)}
+                      {rutina.turnos && ` · turnos${entre(rutina.participantes)}`}
+                      {!encargada && ' · sin responsable'}
                     </span>
-                    {pendiente?.fecha_limite && (
-                      <span className={`block text-sm font-medium ${colorDeFecha(pendiente.fecha_limite)}`}>
-                        Toca: {cuandoToca(pendiente.fecha_limite)}
-                      </span>
-                    )}
                     {pendiente && nombres.notaViaje(pendiente.responsable_id, pendiente.fecha_limite) && (
                       <span className="block text-sm text-stone-600">
                         {nombres.notaViaje(pendiente.responsable_id, pendiente.fecha_limite)}
                       </span>
                     )}
                   </button>
+                  {encargada && <Encargada id={rutina.responsable_id} nombre={nombres.nombreDe(rutina.responsable_id) ?? encargada} quien={encargada} />}
                   {pendiente && !abierto && (
-                    <button
-                      type="button"
+                    <BotonHecho
+                      toca={Boolean(pendiente.fecha_limite && diasHasta(pendiente.fecha_limite) <= 0)}
                       onClick={() => setMarcando(pendiente.id)}
-                      className="shrink-0 rounded-full bg-linear-to-b from-marca to-[#0b5f58] shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)] px-4 py-2 text-sm font-semibold text-white"
-                    >
-                      Hecho
-                    </button>
+                    />
                   )}
                 </div>
                 {abierto && pendiente && (

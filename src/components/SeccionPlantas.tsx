@@ -11,7 +11,7 @@ import type { Nombres } from '../lib/useNombres'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoPlanta } from './FotoPlanta'
-import { Desplegable, Vacio } from './Piezas'
+import { BotonHecho, Desplegable, Encargada, Vacio } from './Piezas'
 
 type Fila = {
   planta: Planta
@@ -117,7 +117,7 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
   const conAjuste = (filas ?? []).filter((f) => f.ajuste)
   const atrasadas = (filas ?? []).filter((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) <= 0).length
   const algunaPasada = (filas ?? []).some((f) => f.proximo?.tarea.fecha_limite && diasHasta(f.proximo.tarea.fecha_limite) < 0)
-  usePublicarResumen('casa-plantas', filas ? atrasadas : undefined, algunaPasada)
+  usePublicarResumen('casa-plantas', filas ? atrasadas : undefined, algunaPasada, filas ? (filas.length === 0 ? 'Ninguna aún' : atrasadas > 0 ? `${atrasadas} para hoy` : 'Al día ✓') : undefined)
   const resumen =
     filas === null
       ? 'Riego, abono, trasplantes…'
@@ -132,7 +132,7 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
             .join(' · ')
 
   return (
-    <Desplegable id="casa-plantas" dibujo="🪴" titulo="Plantas" resumen={resumen} color="plantas">
+    <Desplegable id="casa-plantas" dibujo="🪴" titulo="Plantas" resumen={resumen} resumenBaldosa={null} color="plantas">
       {error && <p role="alert" className={`mt-3 ${avisoError}`}>{error}</p>}
       {mensaje && (
         <p role="status" className="mt-3 rounded-xl bg-marca-suave p-3 text-sm text-marca">
@@ -189,13 +189,14 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
             const info = proximo && infoCuidado(proximo.cuidado.tipo)
             const encargada =
               proximo && nombres.encargada(proximo.tarea.responsable_id, proximo.tarea.fecha_limite, proximo.tarea)
+            const asignada = proximo ? nombres.responsable(proximo.tarea.responsable_id) : null
             return (
               <li key={planta.id} className="py-3">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 md:gap-3">
                   <button
                     type="button"
                     onClick={() => ir(`/casa/plantas/${planta.id}`)}
-                    className="flex flex-1 items-center gap-3 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <FotoPlanta planta={planta} enlace={planta.foto_ruta ? fotos[planta.foto_ruta] : undefined} />
                     <span className="min-w-0 flex-1">
@@ -205,24 +206,29 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
                       </span>
                       {proximo && info && proximo.tarea.fecha_limite ? (
                         <>
-                          <span className={`block text-sm font-medium ${colorDeFecha(proximo.tarea.fecha_limite)}`}>
-                            {info.dibujo} {nombreDeCuidado(proximo.cuidado)} · {cuandoToca(proximo.tarea.fecha_limite)}
+                          <span className="block text-sm text-stone-500">
+                            {info.dibujo}{' '}
+                            {/* En el móvil, el dibujo ya dice qué es (salvo en «otro»). */}
+                            <span className={proximo.cuidado.tipo === 'otro' ? '' : 'max-md:sr-only'}>{nombreDeCuidado(proximo.cuidado)} · </span>
+                            <span className={`font-medium ${colorDeFecha(proximo.tarea.fecha_limite)}`}>{cuandoToca(proximo.tarea.fecha_limite)}</span>
                           </span>
-                          <span className="block text-sm text-stone-500">{encargada ?? 'Sin responsable'}</span>
+                          {/* Quien se encarga va a la derecha; aquí, solo si hay algo que contar (un viaje…). */}
+                          {encargada !== asignada && <span className="block text-sm text-stone-600">{encargada}</span>}
+                          {!encargada && <span className="block text-sm text-stone-500">Sin responsable</span>}
                         </>
                       ) : (
                         <span className="block text-sm text-stone-500">Sin cuidados apuntados</span>
                       )}
                     </span>
                   </button>
+                  {proximo && asignada && (
+                    <Encargada id={proximo.tarea.responsable_id} nombre={nombres.nombreDe(proximo.tarea.responsable_id) ?? asignada} quien={asignada} />
+                  )}
                   {proximo && !abierto && (
-                    <button
-                      type="button"
+                    <BotonHecho
+                      toca={Boolean(proximo.tarea.fecha_limite && diasHasta(proximo.tarea.fecha_limite) <= 0)}
                       onClick={() => setMarcando(proximo.tarea.id)}
-                      className="shrink-0 rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)]"
-                    >
-                      Hecho
-                    </button>
+                    />
                   )}
                 </div>
                 {abierto && proximo && (

@@ -11,8 +11,17 @@ import { avisoError, botonCabecera, botonPrincipal } from './estilos'
 import { GeneradorPlanes } from './GeneradorPlanes'
 import { ListaPlanes } from './ListaPlanes'
 import { TarjetaParaVer } from './TarjetaParaVer'
-import { BarraAtajos, TituloSeccion } from './Piezas'
+import { TituloSeccion } from './Piezas'
+import { Baldosas, Secciones } from './Secciones'
+import type { Seccion } from '../lib/secciones'
 import { PreguntaPreparativos } from './PreguntaPreparativos'
+
+const SECCIONES: Seccion[] = [
+  { id: 'planes-azar', dibujo: '🎲', texto: 'Al azar', pista: '¿Qué hacemos?' },
+  { id: 'planes-calendario', dibujo: '📅', texto: 'Calendario' },
+  { id: 'planes-lista', dibujo: '📚', texto: 'Todos' },
+  { id: 'planes-ver', dibujo: '🍿', texto: 'Para ver' },
+]
 
 // Pestaña «Planes»: el generador al azar, vuestra lista de planes por
 // categorías y el calendario.
@@ -20,59 +29,51 @@ export function PantallaPlanes({ hogarId }: { hogarId: string }) {
   const { datos, error, recargar } = usePlanes()
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
-      <CabeceraPestana
-        color="planes"
-        titulo="Planes"
-        subtitulo="¿Qué hacemos? Al azar o elegido, y vuestro calendario."
-        dibujo="🎲"
-        botonEnOrdenador
-        boton={
-          <div className="flex shrink-0 gap-2">
-            <MenuAnadir />
-            {/* En la tablet y el ordenador, Ajustes ya está en el menú de la izquierda. */}
-            <button type="button" onClick={() => ir('/ajustes')} aria-label="Ajustes" title="Ajustes" className={`${botonCabecera} md:hidden`}>
-              <span aria-hidden="true">⚙️</span>
-            </button>
-          </div>
-        }
-      />
+    <Secciones pestana="planes" secciones={SECCIONES}>
+      <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:gap-5 lg:px-10 lg:py-10">
+        <CabeceraPestana
+          color="planes"
+          titulo="Planes"
+          subtitulo="¿Qué hacemos? Al azar o elegido, y vuestro calendario."
+          dibujo="🎲"
+          botonEnOrdenador
+          boton={
+            <div className="flex shrink-0 gap-2">
+              <MenuAnadir />
+              {/* En la tablet y el ordenador, Ajustes ya está en el menú de la izquierda. */}
+              <button type="button" onClick={() => ir('/ajustes')} aria-label="Ajustes" title="Ajustes" className={`${botonCabecera} md:hidden`}>
+                <span aria-hidden="true">⚙️</span>
+              </button>
+            </div>
+          }
+        />
 
-      <BarraAtajos
-        etiqueta="Ir a una sección de Planes"
-        atajos={[
-          { id: 'planes-azar', dibujo: '🎲', texto: '¿Qué hacemos?' },
-          { id: 'planes-ver', dibujo: '🍿', texto: 'Para ver' },
-          { id: 'planes-calendario', dibujo: '📅', texto: 'Calendario' },
-          { id: 'planes-lista', dibujo: '📚', texto: 'Vuestros planes' },
-        ]}
-      />
+        <Baldosas color="planes" etiqueta="Secciones de Planes" />
 
-      {error && <p role="alert" className={avisoError}>{error}</p>}
-      {datos === null && !error && <p className="text-center text-stone-400">Cargando…</p>}
+        {error && <p role="alert" className={avisoError}>{error}</p>}
+        {datos === null && !error && <p className="text-center text-stone-400">Cargando…</p>}
 
-      {/* 📋 Al programar un plan con miga: «¿Preparamos…?» */}
-      <PreguntaPreparativos />
+        {/* 📋 Al programar un plan con miga: «¿Preparamos…?» */}
+        <PreguntaPreparativos />
 
-      {datos && datos.categorias.length === 0 && <EmpezarConSugeridas hogarId={hogarId} onListo={recargar} />}
+        {datos && datos.categorias.length === 0 && <EmpezarConSugeridas hogarId={hogarId} onListo={recargar} />}
 
-      {datos && (
-        // En el móvil: generador, calendario y lista. En el ordenador: el
-        // generador y la lista a la izquierda; el calendario a la derecha.
-        <div className="contents lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
-          <div className="contents lg:flex lg:flex-col lg:gap-6">
-            <GeneradorPlanes datos={datos} onCambio={recargar} />
-            <TarjetaParaVer />
-            <div className="order-last lg:order-none">
+        {datos && (
+          // En el móvil, la sección de la baldosa elegida. En el ordenador: el
+          // generador y la lista a la izquierda; el calendario a la derecha.
+          <div className="contents lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+            <div className="contents lg:flex lg:flex-col lg:gap-6">
+              <GeneradorPlanes datos={datos} onCambio={recargar} />
+              <TarjetaParaVer />
               <ListaPlanes datos={datos} onCambio={recargar} />
             </div>
+            <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
+              <CalendarioPlanes datos={datos} onCambio={recargar} />
+            </div>
           </div>
-          <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
-            <CalendarioPlanes datos={datos} onCambio={recargar} />
-          </div>
-        </div>
-      )}
-    </main>
+        )}
+      </main>
+    </Secciones>
   )
 }
 

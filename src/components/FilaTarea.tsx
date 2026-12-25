@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
-import { COLOR_CATEGORIA, SUAVE } from '../lib/colores'
 import { cuandoToca, diasHasta } from '../lib/fechas'
 import { ir } from '../lib/ruta'
 import { infoCategoria, rutaDeOrigen, type Tarea } from '../lib/tipos'
-import { Avatar, Etiqueta } from './Piezas'
+import { Encargada, Etiqueta } from './Piezas'
 import { cadaCuanto, repeticionDe } from '../lib/repetir'
 
 type Props = {
@@ -25,15 +24,16 @@ type Props = {
   children?: ReactNode
 }
 
-// Color de la etiqueta de la fecha: rojo si va atrasada, ámbar si es pronto.
+// Color de la etiqueta de la fecha: rojo si va atrasada, ámbar si es hoy o mañana.
 function colorDeFecha(fecha: string): string {
   const dias = diasHasta(fecha)
   if (dias < 0) return 'bg-red-50 text-red-700'
-  if (dias <= 7) return 'bg-amber-50 text-amber-800'
+  if (dias <= 1) return 'bg-amber-50 text-amber-800'
   return 'bg-stone-100 text-stone-600'
 }
 
-// Una tarea dentro de una lista: círculo para marcarla, título y etiquetas.
+// Una tarea dentro de una lista: círculo para marcarla, título, una línea con
+// lo demás (solo la fecha lleva color) y, a la derecha, quién se encarga.
 export function FilaTarea({
   tarea,
   nombreResponsable,
@@ -53,7 +53,7 @@ export function FilaTarea({
   const editar = () => ir(rutaDeOrigen(tarea) ?? `/tareas/${tarea.id}/editar`)
 
   return (
-    <li className="py-3">
+    <li className="py-2.5">
       <div className="flex items-start gap-3">
         {tarea.completada ? (
           <span
@@ -75,7 +75,7 @@ export function FilaTarea({
           <span className={`block leading-snug font-medium ${tarea.completada ? 'text-stone-500 line-through' : ''}`}>
             {tarea.titulo}
           </span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500">
             {tarea.completada && tarea.completada_en ? (
               <Etiqueta className="bg-marca-suave text-marca">
                 Hecha{nombreQuienLaHizo && ` por ${nombreQuienLaHizo}`} el{' '}
@@ -86,33 +86,27 @@ export function FilaTarea({
                 <Etiqueta className={colorDeFecha(tarea.fecha_limite)}>{cuandoToca(tarea.fecha_limite)}</Etiqueta>
               )
             )}
-            <Etiqueta className={SUAVE[COLOR_CATEGORIA[tarea.categoria] ?? 'ajustes']}>
+            <span>
               <span aria-hidden="true">{dibujo ?? categoria.dibujo}</span> {nombreMascota ?? categoria.texto}
-            </Etiqueta>
+            </span>
             {nombrePrestadaDe && (
               <Etiqueta className="bg-coral-suave text-coral-tinta">
                 <span aria-hidden="true">🙋</span> por {nombrePrestadaDe}
               </Etiqueta>
             )}
             {repeticion && !tarea.completada && (
-              <Etiqueta className="bg-stone-100 text-stone-600">
+              <span>
                 <span aria-hidden="true">🔁</span> {cadaCuanto(repeticion.cada, repeticion.unidad)}
-              </Etiqueta>
+              </span>
             )}
-            {!tarea.completada &&
-              (nombreResponsable ? (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
-                  <Avatar id={tarea.responsable_id} nombre={nombreReal ?? nombreResponsable} pequeno />
-                  {nombreResponsable}
-                </span>
-              ) : (
-                <span className="text-xs text-stone-500">Sin responsable</span>
-              ))}
+            {!tarea.completada && !nombreResponsable && <span>· Sin responsable</span>}
           </span>
           {!tarea.completada && notaViaje && (
             <span className="mt-1 block text-xs font-medium text-vencimientos-tinta">{notaViaje}</span>
           )}
         </button>
+
+        {!tarea.completada && nombreResponsable && <Encargada id={tarea.responsable_id} nombre={nombreReal ?? nombreResponsable} quien={nombreResponsable} />}
 
         {onReabrir && (
           <button

@@ -2,7 +2,7 @@ import { ir } from '../lib/ruta'
 import type { Prevista } from '../lib/semana'
 import { rutaDeOrigen } from '../lib/tipos'
 import type { Nombres } from '../lib/useNombres'
-import { Avatar, Etiqueta } from './Piezas'
+import { Encargada } from './Piezas'
 
 // «🔁 Sacar la basura · le tocaría a Bea»: la siguiente vez de algo que se
 // repite (todavía no es una tarea: no se puede marcar).
@@ -24,18 +24,12 @@ export function FilaPrevista({ prevista, nombres, dibujo }: { prevista: Prevista
         </span>
         <span className="min-w-0 flex-1">
           <span className="block leading-snug font-medium text-stone-700">{prevista.tarea.titulo}</span>
-          <span className="mt-1 flex flex-wrap items-center gap-1.5">
-            <Etiqueta className="bg-stone-100 text-stone-600">
-              {dibujo && <span aria-hidden="true">{dibujo}</span>} Se repite
-            </Etiqueta>
-            {quien && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600">
-                <Avatar id={prevista.responsableId} nombre={nombres.nombreDe(prevista.responsableId) ?? quien} pequeno />
-                {prevista.turno ? `Le tocaría a ${quien === 'Tú' ? 'ti' : quien}` : quien}
-              </span>
-            )}
+          <span className="mt-0.5 block text-xs text-stone-500">
+            {dibujo && <span aria-hidden="true">{dibujo}</span>} Se repite
+            {quien && prevista.turno && ` · ${quien === 'Tú' ? 'te tocaría a ti' : `le tocaría a ${quien}`}`}
           </span>
         </span>
+        {quien && <Encargada id={prevista.responsableId} nombre={nombres.nombreDe(prevista.responsableId) ?? quien} quien={quien} />}
       </button>
     </li>
   )

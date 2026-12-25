@@ -13,7 +13,7 @@ export function TarjetaAyuda() {
   // Notas de los últimos 7 días (comparando días «2026-11-22» como texto).
   const haceUnaSemana = sumarDias(hoyComoTexto(), -7)
   const recientes = (notas ?? []).filter((n) => new Date(n.creado_en).toLocaleDateString('sv-SE') > haceUnaSemana)
-  usePublicarResumen('inicio-ayuda', accesos && notas ? activos.length + recientes.length : undefined)
+  usePublicarResumen('inicio-ayuda', accesos && notas ? activos.length + recientes.length : undefined, false, activos[0]?.nombre ?? 'Notas nuevas')
   if (!accesos || !notas) return null
   if (activos.length === 0 && recientes.length === 0) return null
 

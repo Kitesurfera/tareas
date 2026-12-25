@@ -16,7 +16,7 @@ export function TarjetaParaVer() {
     series === 1 ? '1 serie' : `${series} series`,
   ].join(' y ')
 
-  usePublicarResumen('planes-ver', datos ? pendientes.length : undefined)
+  usePublicarResumen('planes-ver', datos ? pendientes.length : undefined, false, datos ? (pendientes.length > 0 ? `${pendientes.length} pendientes` : 'Pelis y series') : 'Pelis y series')
 
   return (
     <Desplegable

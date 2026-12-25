@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 import type { Tarea } from '../lib/tipos'
 import { useAccionesTarea } from '../lib/useAccionesTarea'
 import { useNombres } from '../lib/useNombres'
-import { avisoError, botonPrincipal } from './estilos'
+import { avisoError, botonPrincipalCorto, estiloChip } from './estilos'
 import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
 import { CabeceraPestana } from './CabeceraPestana'
 import { usePublicarResumen } from '../lib/resumenes'
@@ -90,29 +90,30 @@ export function PantallaTareas({ miUserId }: Props) {
       : null
   const error = errorCarga ?? acciones.error
 
-  const chip = (activo: boolean) =>
-    `rounded-full px-4 py-1.5 text-sm font-medium ring-1 transition ${
-      activo ? 'bg-marca text-white ring-marca' : 'bg-white text-stone-700 ring-stone-300'
-    }`
-
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-4xl lg:px-10 lg:py-10">
-      <CabeceraPestana color="tareas" titulo="Tareas" subtitulo="Todo lo que hay que recordar, sin que se quede en una sola cabeza." dibujo="📝" />
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-4xl lg:px-10 lg:py-10">
+      <CabeceraPestana
+        color="tareas"
+        titulo="Tareas"
+        subtitulo="Todo lo que hay que recordar, sin que se quede en una sola cabeza."
+        dibujo="📝"
+        botonEnOrdenador
+        boton={
+          <button type="button" onClick={() => ir('/tareas/nueva')} className={`${botonPrincipalCorto} shrink-0`}>
+            + Nueva<span className="hidden min-[360px]:inline"> tarea</span>
+          </button>
+        }
+      />
 
-      {/* Regalos y Plantillas, una al lado de otra (en el móvil, como dos
-          baldosas; si hay preparativos en marcha, una debajo de otra). */}
-      <div className="grid grid-cols-2 gap-3 has-[[data-ancha]]:grid-cols-1 md:grid-cols-1 lg:grid-cols-2 lg:items-start lg:gap-4 lg:has-[[data-ancha]]:grid-cols-2">
+      {/* Regalos y Plantillas, dos baldosas una al lado de otra. */}
+      <div className="grid grid-cols-2 gap-2 lg:gap-4">
         <TarjetaRegalos />
         <TarjetaPlantillas />
       </div>
 
-      {/* En el ordenador, todo en una fila: pendientes/hechas, todas/mías y el botón. */}
-      <div className="contents lg:flex lg:items-center lg:gap-4">
-        <button type="button" onClick={() => ir('/tareas/nueva')} className={`${botonPrincipal} lg:order-last lg:ml-auto lg:w-auto lg:px-6`}>
-          + Nueva tarea
-        </button>
-
-        <div className="grid grid-cols-2 gap-1 rounded-full bg-stone-200 p-1 lg:w-72" role="tablist">
+      {/* Todo en una fila: pendientes/hechas y «Solo mías». */}
+      <div className="flex items-center gap-2 md:gap-4">
+        <div className="grid flex-1 grid-cols-2 gap-1 rounded-full bg-stone-200 p-1 md:max-w-72" role="tablist">
           {(
             [
               ['pendientes', 'Pendientes'],
@@ -129,7 +130,7 @@ export function PantallaTareas({ miUserId }: Props) {
                 acciones.cancelarMarcado()
                 acciones.olvidarRecienHecha()
               }}
-              className={`rounded-full px-3 py-2 text-sm font-medium transition ${
+              className={`rounded-full px-2 py-2 text-sm font-medium transition max-[359px]:text-xs ${
                 pestana === valor ? 'bg-white text-marca shadow-sm' : 'text-stone-600'
               }`}
             >
@@ -138,14 +139,9 @@ export function PantallaTareas({ miUserId }: Props) {
           ))}
         </div>
 
-        <div className="flex gap-2">
-          <button type="button" aria-pressed={!soloMias} onClick={() => setSoloMias(false)} className={chip(!soloMias)}>
-            Todas
-          </button>
-          <button type="button" aria-pressed={soloMias} onClick={() => setSoloMias(true)} className={chip(soloMias)}>
-            Mías
-          </button>
-        </div>
+        <button type="button" aria-pressed={soloMias} onClick={() => setSoloMias(!soloMias)} className={`shrink-0 ${estiloChip(soloMias)}`}>
+          Solo mías
+        </button>
       </div>
 
       {pestana === 'pendientes' && (
@@ -177,7 +173,9 @@ export function PantallaTareas({ miUserId }: Props) {
         ORDEN_GRUPOS.map((grupo) => {
           const delGrupo = lista.filter((t) => grupoDe(t) === grupo)
           if (delGrupo.length === 0) return null
-          return <GrupoDeTareas key={grupo} grupo={grupo} tareas={delGrupo} acciones={acciones} nombres={nombres} />
+          // De entrada, abierto lo que corre prisa (o lo primero que haya).
+          const primero = !lista.some((t) => ORDEN_GRUPOS.indexOf(grupoDe(t)) < ORDEN_GRUPOS.indexOf(grupo))
+          return <GrupoDeTareas key={grupo} grupo={grupo} abierto={primero || grupo === 'Próximos 7 días'} tareas={delGrupo} acciones={acciones} nombres={nombres} />
         })}
 
       {lista && lista.length > 0 && pestana === 'hechas' && (
@@ -193,11 +191,13 @@ export function PantallaTareas({ miUserId }: Props) {
 // con cuántas hay y cuántas son tuyas.
 function GrupoDeTareas({
   grupo,
+  abierto,
   tareas,
   acciones,
   nombres,
 }: {
   grupo: string
+  abierto: boolean
   tareas: Tarea[]
   acciones: ReturnType<typeof UsarAcciones>
   nombres: Nombres
@@ -212,6 +212,7 @@ function GrupoDeTareas({
       titulo={<span className={grupo === 'Atrasadas' ? 'text-red-700' : ''}>{grupo}</span>}
       resumen={`${tareas.length} ${tareas.length === 1 ? 'tarea' : 'tareas'}${tuyas > 0 ? ` · ${tuyas === tareas.length ? (tareas.length === 1 ? 'es tuya' : 'todas tuyas') : `${tuyas} ${tuyas === 1 ? 'es tuya' : 'son tuyas'}`}` : ''}`}
       color="tareas"
+      abiertoAlEmpezar={abierto}
       className="py-4"
     >
       <ListaTareas tareas={tareas} acciones={acciones} nombres={nombres} />

@@ -28,6 +28,7 @@ import { avisoError, estiloChip } from './estilos'
 import { FilaPrevista } from './FilaPrevista'
 import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
 import { usePublicarResumen } from '../lib/resumenes'
+import { useEsOrdenador } from '../lib/secciones'
 import { Desplegable, Etiqueta } from './Piezas'
 
 const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
@@ -105,10 +106,14 @@ function Ficha({ cosa, titulo }: { cosa: Cosa; titulo?: 'md' | 'lg' }) {
 // Arriba del inicio: el calendario de tareas y planes, por mes o por semana.
 export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
   const hoy = hoyComoTexto()
-  const [vista, setVista] = useState<Vista>(() => leerPreferencia('tareas.calendario.vista', ['mes', 'semana'], 'mes'))
+  // En el móvil empieza por la semana, que se entiende de un vistazo; en el ordenador, por el mes.
+  const ordenador = useEsOrdenador()
+  const [vista, setVista] = useState<Vista>(() => leerPreferencia('tareas.calendario.vista', ['mes', 'semana'], ordenador ? 'mes' : 'semana'))
   const [filtro, setFiltro] = useState<Filtro>(() =>
     leerPreferencia('tareas.calendario.filtro', FILTROS.map((f) => f.valor), 'todas'),
   )
+  const [verFiltros, setVerFiltros] = useState(false)
+  const [verLeyenda, setVerLeyenda] = useState(false)
   const [fecha, setFecha] = useState(hoy) // un día de lo que se ve
   const [elegido, setElegido] = useState(hoy)
   const { datos, error: errorCarga, recargar } = useDatosCalendario()
@@ -206,6 +211,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
       resumenAbierto={null}
       color="inicio"
       accionSoloAbierto
+      selloSoloAncho
       accion={
           <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-full bg-stone-200 p-1 md:gap-1" role="group" aria-label="Vista">
             {(
@@ -230,9 +236,10 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
       }
     >
       <div className="mt-3 flex flex-col gap-3">
-      {/* Filtros: en el móvil, una fila que se desliza de lado. */}
+      {/* Filtros: detrás de «Filtrar», salvo que haya uno puesto (para no olvidarlo). */}
+      {(verFiltros || filtro !== 'todas') && (
       <div
-        className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] md:flex-wrap md:overflow-visible"
+        className="flex flex-wrap gap-2"
         role="group"
         aria-label="Qué se ve"
       >
@@ -242,12 +249,13 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
             type="button"
             aria-pressed={filtro === f.valor}
             onClick={() => cambiarFiltro(f.valor)}
-            className={`shrink-0 ${estiloChip(filtro === f.valor)}`}
+            className={`shrink-0 ${estiloChip(filtro === f.valor, true)}`}
           >
             {f.texto}
           </button>
         ))}
       </div>
+      )}
 
       <div className="flex items-center justify-between gap-2">
         <button
@@ -291,7 +299,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
             {dias.map((dia) => {
               const delDiaVisto = delDia(dia)
               const otroMes = vista === 'mes' && dia.slice(0, 7) !== fecha.slice(0, 7)
-              const maximo = vista === 'mes' ? 4 : 12
+              const maximo = vista === 'mes' || !ordenador ? 4 : 12
               const visibles = delDiaVisto.length > maximo ? delDiaVisto.slice(0, maximo - 1) : delDiaVisto
               return (
                 <button
@@ -301,7 +309,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
                   aria-pressed={dia === elegido}
                   aria-label={`${diaLargo(dia)}: ${delDiaVisto.length === 0 ? 'nada' : delDiaVisto.length === 1 ? '1 cosa' : `${delDiaVisto.length} cosas`}`}
                   className={`flex min-w-0 flex-col items-center gap-1 rounded-xl transition ${
-                    vista === 'mes' ? 'min-h-14 p-0.5 lg:min-h-16 lg:items-stretch lg:p-1' : 'min-h-28 p-1 md:items-stretch'
+                    vista === 'mes' ? 'min-h-14 p-0.5 lg:min-h-16 lg:items-stretch lg:p-1' : 'min-h-[4.75rem] p-1 md:items-stretch lg:min-h-28'
                   } ${dia === elegido ? 'bg-inicio ring-2 ring-inicio-tinta/30' : 'hover:bg-stone-50'} ${otroMes ? 'opacity-40' : ''}`}
                 >
                   <span
@@ -315,7 +323,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
                     className={`flex ${
                       vista === 'mes'
                         ? 'w-full flex-wrap justify-center gap-px lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-0.5'
-                        : 'flex-col items-center gap-0.5 md:items-stretch'
+                        : 'w-full flex-wrap justify-center gap-0.5 md:flex-col md:flex-nowrap md:items-stretch'
                     }`}
                   >
                     {visibles.map((c) => (
@@ -338,7 +346,20 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
             </button>
           )}
 
+          {/* Lo que se necesita de vez en cuando, plegado: filtros y leyenda. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-stone-500">
+            {filtro === 'todas' && (
+              <button type="button" onClick={() => setVerFiltros(!verFiltros)} aria-expanded={verFiltros} className="py-1">
+                {verFiltros ? '▾' : '▸'} Filtrar
+              </button>
+            )}
+            <button type="button" onClick={() => setVerLeyenda(!verLeyenda)} aria-expanded={verLeyenda} className="py-1">
+              {verLeyenda ? '▾' : '▸'} Qué es cada icono
+            </button>
+          </div>
+
           {/* Leyenda: el color de cada persona y el icono de cada tipo. */}
+          {verLeyenda && (
           <div className="flex flex-col gap-2 rounded-2xl bg-stone-50 p-3">
             <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-stone-600">
               {miembros?.map((m) => (
@@ -383,6 +404,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
               </p>
             )}
           </div>
+          )}
 
           <AvisoRecienHecha acciones={acciones} />
 
@@ -482,7 +504,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
       )}
 
       <button type="button" onClick={() => ir('/semana')} className="self-start text-sm font-semibold text-marca">
-        📆 La semana con todo el detalle (planes, cobros y viajes) ›
+        📆 La semana al detalle ›
       </button>
       </div>
     </Desplegable>

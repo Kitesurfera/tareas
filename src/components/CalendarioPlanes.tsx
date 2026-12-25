@@ -52,7 +52,7 @@ export function CalendarioPlanes({ datos, onCambio }: Props) {
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
     .slice(0, 6)
   const siguiente = proximos[0]
-  usePublicarResumen('planes-calendario', datos.agenda.filter((e) => !e.hecho && e.fecha >= hoy).length)
+  usePublicarResumen('planes-calendario', datos.agenda.filter((e) => !e.hecho && e.fecha >= hoy).length, false, siguiente ? `Plan: ${cuandoToca(siguiente.fecha).toLowerCase()}` : 'Sin planes')
 
   return (
     <PreparativosDelCalendario.Provider value={plantillas.error ? null : (plantillas.datos?.preparativos ?? [])}>
@@ -260,6 +260,7 @@ function DiaElegido({ fecha, entradas, datos, onCambio, onVerDia }: { fecha: str
 type Fila = { entrada: EntradaAgenda; datos: DatosPlanes; onCambio: () => void; onVerDia: (fecha: string) => void; conFecha?: boolean }
 
 function FilaAgenda({ entrada, datos, onCambio, onVerDia, conFecha = false }: Fila) {
+  const [masOpciones, setMasOpciones] = useState(false)
   const [moviendo, setMoviendo] = useState(false)
   const [fecha, setFecha] = useState(entrada.fecha)
   const [enviando, setEnviando] = useState(false)
@@ -316,9 +317,6 @@ function FilaAgenda({ entrada, datos, onCambio, onVerDia, conFecha = false }: Fi
             {esFuturo ? '✅ Lo hicimos hoy' : '✅ Lo hicimos'}
           </button>
         )}
-        <button type="button" disabled={enviando} onClick={() => setMoviendo(!moviendo)} aria-expanded={moviendo} className={`${boton} text-stone-600 ring-1 ring-stone-200 hover:bg-stone-50`}>
-          📅 Cambiar día
-        </button>
         {preparativo ? (
           <button type="button" onClick={() => ir(`/preparativos/${preparativo.id}`)} className={`${boton} bg-tareas text-tareas-tinta hover:brightness-95`}>
             📋 {preparativo.hechas === preparativo.total ? '¡Todo listo!' : `${preparativo.hechas}/${preparativo.total} preparado`}
@@ -337,6 +335,25 @@ function FilaAgenda({ entrada, datos, onCambio, onVerDia, conFecha = false }: Fi
             </button>
           )
         )}
+        {/* Lo que se usa menos, detrás de «···», para que la lista no sea un muro de botones. */}
+        <button
+          type="button"
+          onClick={() => {
+            setMasOpciones(!masOpciones)
+            setMoviendo(false)
+          }}
+          aria-expanded={masOpciones}
+          aria-label={`Más opciones de ${plan?.nombre ?? 'este plan'}`}
+          title="Más opciones"
+          className={`${boton} text-stone-600 ring-1 ring-stone-200 hover:bg-stone-50`}
+        >
+          ···
+        </button>
+        {masOpciones && (
+          <>
+        <button type="button" disabled={enviando} onClick={() => setMoviendo(!moviendo)} aria-expanded={moviendo} className={`${boton} text-stone-600 ring-1 ring-stone-200 hover:bg-stone-50`}>
+          📅 Cambiar día
+        </button>
         <button
           type="button"
           disabled={enviando}
@@ -348,6 +365,8 @@ function FilaAgenda({ entrada, datos, onCambio, onVerDia, conFecha = false }: Fi
         >
           Quitar
         </button>
+          </>
+        )}
       </div>
       {moviendo && (
         <div className="flex items-end gap-2 pl-12">

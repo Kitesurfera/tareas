@@ -1,10 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
-// El número de cada sección de una pestaña («🛒 2 por comprar»), para los
-// botones de atajo de arriba (BarraAtajos). Cada sección dice el suyo cuando
+// El número de cada sección de una pestaña y una frase muy corta («2 para
+// hoy»), para sus baldosas y para la barra de atajos del ordenador. Cada sección dice el suyo cuando
 // carga sus datos; así no se piden dos veces.
 
-export type Resumen = { numero: number | null; aviso?: boolean }
+export type Resumen = { numero: number | null; aviso?: boolean; texto?: string }
 
 let resumenes: Record<string, Resumen> = {}
 const oyentes = new Set<() => void>()
@@ -21,18 +21,19 @@ export function publicarResumen(id: string, resumen: Resumen | null) {
     delete resto[id]
     resumenes = resto
   } else {
-    if (actual && actual.numero === resumen.numero && Boolean(actual.aviso) === Boolean(resumen.aviso)) return
+    if (actual && actual.numero === resumen.numero && Boolean(actual.aviso) === Boolean(resumen.aviso) && actual.texto === resumen.texto) return
     resumenes = { ...resumenes, [id]: resumen }
   }
   avisarCambio()
 }
 
-// En una sección: publica su número mientras está en pantalla.
-export function usePublicarResumen(id: string, numero: number | null | undefined, aviso = false) {
+// En una sección: publica su número (undefined: aún no lo sabe) y su frase
+// corta mientras está en pantalla.
+export function usePublicarResumen(id: string, numero: number | null | undefined, aviso = false, texto?: string) {
   useEffect(() => {
     if (numero === undefined) return
-    publicarResumen(id, { numero, aviso })
-  }, [id, numero, aviso])
+    publicarResumen(id, { numero, aviso, texto })
+  }, [id, numero, aviso, texto])
   useEffect(() => () => publicarResumen(id, null), [id])
 }
 

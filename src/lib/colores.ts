@@ -1,5 +1,3 @@
-import type { Categoria } from './tipos'
-
 // Colores de la app para cosas que se repiten. Las clases van escritas
 // enteras para que Tailwind las encuentre.
 
@@ -15,16 +13,6 @@ export const SUAVE: Record<ColorSuave, string> = {
   plantas: 'bg-plantas text-plantas-tinta',
   planes: 'bg-planes text-planes-tinta',
   coral: 'bg-coral-suave text-coral-tinta',
-}
-
-// Cada tipo de tarea con su color.
-export const COLOR_CATEGORIA: Record<Categoria, ColorSuave> = {
-  casa: 'casa',
-  mascota: 'coral',
-  plantas: 'plantas',
-  coche: 'vencimientos',
-  papeleo: 'tareas',
-  otros: 'ajustes',
 }
 
 // Cada persona del hogar con su color: uno distinto para cada una, por

@@ -3,12 +3,14 @@ import { ir } from '../lib/ruta'
 import { useMiembros } from '../lib/useMiembros'
 import { CifrasEquipo, ListaGracias, TusNumeros } from './PiezasEquipo'
 import { Desplegable } from './Piezas'
+import { usePublicarResumen } from '../lib/resumenes'
 
 // Tarjeta del inicio «En equipo»: lo de todas, las gracias y tus números.
 export function TarjetaCargaMental() {
   const { miembros } = useMiembros()
   const mes = mesActual()
   const { datos, error } = useEquipo(mes, 3)
+  usePublicarResumen('inicio-equipo', datos ? datos.equipo.hacer : undefined, false, datos ? `${datos.equipo.hacer} ${datos.equipo.hacer === 1 ? 'hecha' : 'hechas'}` : undefined)
   const variasPersonas = (miembros?.length ?? 0) > 1
 
   return (

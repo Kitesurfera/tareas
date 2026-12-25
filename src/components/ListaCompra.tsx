@@ -151,7 +151,7 @@ export function ListaCompra({ hogarId, nombres }: Props) {
     )
   }
 
-  usePublicarResumen('casa-compra', articulos ? porComprar.length : undefined)
+  usePublicarResumen('casa-compra', articulos ? porComprar.length : undefined, false, articulos ? (porComprar.length === 0 ? 'Nada ✓' : `${porComprar.length} ${porComprar.length === 1 ? 'cosa' : 'cosas'}`) : undefined)
   const resumen =
     articulos === null
       ? 'Lo que apuntes lo ve todo el hogar al momento'
