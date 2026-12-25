@@ -3,7 +3,7 @@ import { mensajeDeError } from '../lib/errores'
 import { hoyComoTexto } from '../lib/fechas'
 import { borrarFoto, enlacesDeFotos, prepararFoto, subirFoto } from '../lib/fotos'
 import { buscarEnElLibro, estacionDe, infoEstacion, leerFichaGuardada, normalizar, textoRiego } from '../lib/libroBotanico'
-import { FRECUENCIAS_CUIDADO } from '../lib/plantas'
+import { FRECUENCIAS_CUIDADO, buscarFichaConIA } from '../lib/plantas'
 import { reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { UBICACIONES, type Planta } from '../lib/tipos'
@@ -78,6 +78,9 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
   const [frecuenciaElegida, setFrecuencia] = useState<number | null>(null)
   const [ultimoRiego, setUltimoRiego] = useState(hoyComoTexto)
   const [responsable, setResponsable] = useState<string | null | undefined>(undefined)
+  // Solo al crear una que la app no conoce: que la IA busque sus cuidados.
+  const [conIA, setConIA] = useState(true)
+  const [buscandoFicha, setBuscandoFicha] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -87,6 +90,9 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
 
   // 📖 ¿Está en el libro? Entonces sabemos cada cuánto regarla en esta estación.
   const especie = buscarEnElLibro(tipo, nombre)
+  // Sin mote, se llama como lo que es: «Ficus».
+  const nombreFinal = (nombre.trim() || tipo.trim()).slice(0, 40)
+  const queEs = (tipo.trim() || nombre.trim()).slice(0, 80)
   const estacion = infoEstacion(estacionDe(hoyComoTexto()))
   const riegoDelLibro = especie?.riego[estacion.valor]
   // Mientras no se toque, el riego es el del libro (o una semana).
@@ -123,7 +129,7 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
   async function guardar(evento: FormEvent) {
     evento.preventDefault()
     if (!supabase) return
-    if (!nombre.trim()) return setError('Ponle un nombre a la planta.')
+    if (!nombreFinal) return setError('Escribe qué planta es (o ponle un nombre).')
     if (!editando && conRiego) {
       if (!(Number.isInteger(frecuencia) && frecuencia >= 1 && frecuencia <= 3650)) {
         return setError('Elige cada cuántos días se riega (entre 1 y 3650).')
@@ -148,7 +154,7 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
     const guardada = leerFichaGuardada(planta?.ficha)
     const fichaVieja = guardada && normalizar(guardada.para) !== normalizar(tipo.trim() || nombre.trim())
     const datos = {
-      nombre: nombre.trim(),
+      nombre: nombreFinal,
       tipo: tipo.trim() || null,
       ubicacion: ubicacion.trim() || null,
       notas: notas.trim() || null,
@@ -180,13 +186,22 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
       return setError(mensajeDeError(error))
     }
     const plantaId = (data as { id: string }).id
+    // La que no conocemos: la IA busca sus cuidados (si falla, se puede pedir
+    // luego desde su ficha). Con ellos sabemos cada cuánto regarla ahora.
+    let riegoFinal = frecuencia
+    if (!especie && conIA && queEs.length >= 3) {
+      setBuscandoFicha(true)
+      const { ficha } = await buscarFichaConIA(plantaId, queEs)
+      setBuscandoFicha(false)
+      if (ficha && frecuenciaElegida === null) riegoFinal = ficha.riego[estacion.valor]
+    }
     if (conRiego) {
       const { error: errorRiego } = await supabase.from('cuidados').insert({
         hogar_id: hogarId,
         planta_id: plantaId,
         tipo: 'riego',
         fecha_ultima: ultimoRiego,
-        frecuencia_dias: frecuencia,
+        frecuencia_dias: riegoFinal,
         responsable_id: responsableElegido ?? null,
       })
       if (errorRiego) {
@@ -222,7 +237,7 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
         {/* Foto: la vuestra o, si no, la de su especie */}
         <div className="flex items-center gap-4">
           <div className="w-28 shrink-0">
-            <FotoPlanta planta={{ nombre: nombre || 'Planta', tipo: tipo || null, ficha: planta?.ficha }} enlace={fotoVisible} tamano="grande" />
+            <FotoPlanta planta={{ nombre: nombreFinal || 'Planta', tipo: tipo || null, ficha: planta?.ficha }} enlace={fotoVisible} tamano="grande" />
           </div>
           <div className="flex flex-col items-start gap-2">
             <input
@@ -254,21 +269,7 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
         </div>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">Nombre</span>
-          <input
-            className={campo}
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            placeholder="El ficus grande"
-            maxLength={40}
-            required
-          />
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-stone-700">
-            Tipo de planta <span className="font-normal text-stone-400">(opcional)</span>
-          </span>
+          <span className="text-sm font-medium text-stone-700">¿Qué planta es?</span>
           <input
             className={campo}
             value={tipo}
@@ -276,17 +277,33 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
             placeholder="Ficus, potos, cactus…"
             maxLength={60}
           />
-          {especie ? (
-            <span className="rounded-xl bg-plantas px-3 py-2 text-sm text-plantas-tinta">
-              🌿 Sabemos cómo cuidarla: <strong>{especie.comun}</strong> <em className="font-serif">({especie.cientifico})</em>. Su ficha os dirá qué necesita en cada estación.
-            </span>
-          ) : (
-            (tipo.trim() || nombre.trim()) && (
-              <span className="text-xs text-stone-500">
-                Aún no la conocemos: en su ficha podréis buscar sus cuidados con la IA.
-              </span>
-            )
-          )}
+        </label>
+        {especie ? (
+          <p className="-mt-3 rounded-xl bg-plantas px-3 py-2 text-sm text-plantas-tinta">
+            🌿 Sabemos cómo cuidarla: <strong>{especie.comun}</strong> <em className="font-serif">({especie.cientifico})</em>.
+          </p>
+        ) : editando ? (
+          queEs && <p className="-mt-3 text-xs text-stone-500">Aún no la conocemos: en su ficha podréis buscar sus cuidados con la IA.</p>
+        ) : (
+          queEs.length >= 3 && (
+            <label className="-mt-3 flex items-start gap-3 rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marca" checked={conIA} onChange={(e) => setConIA(e.target.checked)} />
+              <span>✨ No la tenemos en el libro: que la IA busque sus cuidados al guardar. Solo se le manda «{queEs}».</span>
+            </label>
+          )
+        )}
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-stone-700">
+            ¿Cómo la llamáis? <span className="font-normal text-stone-400">(opcional)</span>
+          </span>
+          <input
+            className={campo}
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder={tipo.trim() || 'El ficus grande'}
+            maxLength={40}
+          />
         </label>
 
         <fieldset className="flex flex-col gap-2">
@@ -352,6 +369,9 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
                       de estación, su ficha os avisará.
                     </span>
                   )}
+                  {!especie && conIA && queEs.length >= 3 && frecuenciaElegida === null && (
+                    <span className="text-xs text-stone-500">✨ Si no eliges nada, pondremos la que diga la IA para esta estación.</span>
+                  )}
                 </div>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-stone-700">¿Cuándo se regó por última vez?</span>
@@ -383,8 +403,8 @@ function Formulario({ hogarId, miUserId, planta, fotoActual }: Comun & { planta?
 
         {error && <p role="alert" className={avisoError}>{error}</p>}
 
-        <button type="submit" disabled={guardando || preparandoFoto} className={botonPrincipal}>
-          {guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Añadir planta'}
+        <button type="submit" disabled={guardando || preparandoFoto || !nombreFinal} className={botonPrincipal}>
+          {buscandoFicha ? '✨ Buscando sus cuidados…' : guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Añadir planta'}
         </button>
       </form>
 

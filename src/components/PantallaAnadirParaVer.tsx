@@ -1,16 +1,32 @@
-import { useState, type FormEvent } from 'react'
-import { TIPOS, anadirParaVer, pedirAlServidor, useNombresDeNuestrasPlataformas, useParaVer, type ResultadoTmdb, type TipoVer } from '../lib/paraVer'
+import { useRef, useState, type FormEvent } from 'react'
+import {
+  TIPOS,
+  anadirParaVer,
+  conEseTitulo,
+  ganasDe,
+  marcarGanas,
+  pedirAlServidor,
+  recordarTipo,
+  useNombresDeNuestrasPlataformas,
+  useParaVer,
+  type Nivel,
+  type ParaVer,
+  type ResultadoTmdb,
+  type TipoVer,
+} from '../lib/paraVer'
 import { volver } from '../lib/ruta'
+import { useCamposParaVer } from '../lib/useCamposParaVer'
 import { useMiembros } from '../lib/useMiembros'
+import { CamposParaVer } from './CamposParaVer'
 import { avisoError, botonPrincipal, botonSecundario, campo } from './estilos'
 import { TituloSeccion } from './Piezas'
-import { AvisoTmdb, SelectorTipo } from './PiezasParaVer'
+import { AvisoTmdb, SelectorGanas, SelectorTipo } from './PiezasParaVer'
 import { ResultadoParaAnadir } from './ResultadoTmdb'
 
 type Props = { hogarId: string; miUserId: string; tipo: TipoVer }
 
 // #/ver/anadir/<pelicula|serie>: buscarla en TMDB (con carátula y dónde
-// se puede ver) o escribirla a mano.
+// se puede ver) o añadir cualquiera a mano.
 export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: Props) {
   const { datos, error, recargar } = useParaVer()
   const { miembros } = useMiembros()
@@ -19,7 +35,12 @@ export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: 
   const [buscando, setBuscando] = useState(false)
   const [resultados, setResultados] = useState<ResultadoTmdb[] | null>(null)
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null)
-  const [aMano, setAMano] = useState(false)
+  // El título con el que se abre el formulario a mano (null = cerrado).
+  const [aMano, setAMano] = useState<string | null>(null)
+  const [anadida, setAnadida] = useState<{ id: string; titulo: string } | null>(null)
+  const [errorGanas, setErrorGanas] = useState<string | null>(null)
+  const zonaAMano = useRef<HTMLElement>(null)
+  const buscador = useRef<HTMLInputElement>(null)
   const nuestras = useNombresDeNuestrasPlataformas(datos?.plataformas ?? [])
   const yo = miembros?.find((m) => m.user_id === miUserId)
 
@@ -38,6 +59,29 @@ export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: 
     } finally {
       setBuscando(false)
     }
+  }
+
+  // Con lo que ya se ha escrito en el buscador, para no teclearlo dos veces.
+  function escribirla() {
+    setAnadida(null)
+    setAMano(texto.trim())
+    requestAnimationFrame(() => zonaAMano.current?.scrollIntoView({ block: 'start' }))
+  }
+
+  function otra() {
+    setAnadida(null)
+    setErrorGanas(null)
+    setTexto('')
+    setResultados(null)
+    setErrorBusqueda(null)
+    buscador.current?.focus()
+  }
+
+  async function ponerGanas(nivel: Nivel | null) {
+    if (!anadida) return
+    const fallo = await marcarGanas(anadida.id, nivel)
+    setErrorGanas(fallo)
+    if (!fallo) recargar()
   }
 
   function cambiarTipo(t: TipoVer) {
@@ -60,6 +104,7 @@ export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: 
         <TituloSeccion dibujo="🔎" titulo="Buscarla" subtitulo="Con carátula y dónde se puede ver" color="planes" />
         <form onSubmit={buscar} className="flex gap-2" role="search">
           <input
+            ref={buscador}
             type="search"
             className={`${campo} min-w-0`}
             value={texto}
@@ -76,12 +121,12 @@ export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: 
         {errorBusqueda && (
           <div role="alert" className={avisoError}>
             {errorBusqueda}
-            <button type="button" onClick={() => setAMano(true)} className="mt-1 block font-semibold underline">
-              Escribirla a mano
+            <button type="button" onClick={escribirla} className="mt-1 block font-semibold underline">
+              Añadirla a mano
             </button>
           </div>
         )}
-        {resultados && resultados.length === 0 && <p className="text-sm text-stone-500">No encontramos nada con «{texto.trim()}». Prueba con otro título (o en inglés), o escríbela a mano.</p>}
+        {resultados && resultados.length === 0 && <p className="text-sm text-stone-500">No encontramos nada con ese título. Prueba en inglés, o añádela a mano aquí abajo.</p>}
         {resultados && resultados.length > 0 && datos && (
           <ul className="divide-y divide-stone-100" aria-label="Resultados">
             {resultados.map((r) => (
@@ -91,13 +136,46 @@ export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: 
         )}
       </section>
 
-      <section className="tarjeta flex flex-col gap-3">
-        {aMano ? (
-          <FormularioAMano hogarId={hogarId} tipo={tipo} onListo={() => volver('/ver')} />
+      {/* A mano: cualquiera, salga o no en el buscador y esté o no en vuestras plataformas. */}
+      <section ref={zonaAMano} className="tarjeta flex scroll-mt-4 flex-col gap-3">
+        {anadida ? (
+          <div className="flex flex-col gap-3" role="status">
+            <p className="font-semibold text-marca">✅ «{anadida.titulo}» ya está en vuestra lista</p>
+            {yo && datos && (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-stone-600">Tus ganas:</span>
+                <SelectorGanas nivel={ganasDe(anadida.id, yo.id, datos.ganas)} titulo={anadida.titulo} onElegir={ponerGanas} />
+              </span>
+            )}
+            {errorGanas && <p role="alert" className={avisoError}>{errorGanas}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={otra} className={botonSecundario}>➕ Añadir otra</button>
+              <button type="button" onClick={() => volver('/ver')} className={botonSecundario}>Ver la lista</button>
+            </div>
+          </div>
+        ) : aMano !== null ? (
+          <FormularioAMano
+            key={aMano}
+            hogarId={hogarId}
+            tipo={tipo}
+            titulo={aMano}
+            nuestras={nuestras}
+            lista={datos?.lista ?? []}
+            onCancelar={() => setAMano(null)}
+            onListo={(nueva) => {
+              setAMano(null)
+              setAnadida(nueva)
+              recordarTipo(tipo)
+              recargar()
+            }}
+          />
         ) : (
-          <button type="button" onClick={() => setAMano(true)} className={botonSecundario}>
-            ✍️ Escribirla a mano
-          </button>
+          <>
+            <TituloSeccion dibujo="✍️" titulo="Añadirla a mano" subtitulo="Cualquiera, aunque no salga en el buscador ni esté en vuestras plataformas" color="planes" />
+            <button type="button" onClick={escribirla} className={botonSecundario}>
+              {texto.trim() ? `✍️ Añadir «${texto.trim()}»` : '✍️ Escribirla yo'}
+            </button>
+          </>
         )}
       </section>
 
@@ -106,63 +184,54 @@ export function PantallaAnadirParaVer({ hogarId, miUserId, tipo: tipoInicial }: 
   )
 }
 
-// Sin TMDB: título, año, dónde se ve y notas.
-function FormularioAMano({ hogarId, tipo, onListo }: { hogarId: string; tipo: TipoVer; onListo: () => void }) {
-  const [titulo, setTitulo] = useState('')
-  const [anio, setAnio] = useState('')
-  const [donde, setDonde] = useState('')
-  const [notas, setNotas] = useState('')
+// Sin TMDB: con el título basta; lo demás es opcional.
+function FormularioAMano({
+  hogarId,
+  tipo,
+  titulo,
+  nuestras,
+  lista,
+  onCancelar,
+  onListo,
+}: {
+  hogarId: string
+  tipo: TipoVer
+  titulo: string
+  nuestras: string[]
+  lista: ParaVer[]
+  onCancelar: () => void
+  onListo: (nueva: { id: string; titulo: string }) => void
+}) {
+  const { estado, setEstado, valor } = useCamposParaVer({ titulo })
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const repetida = valor.titulo ? conEseTitulo(lista, tipo, valor.titulo) : null
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault()
-    const numero = Number(anio)
     setGuardando(true)
     setError(null)
-    const hecho = await anadirParaVer(hogarId, {
-      tipo,
-      titulo: titulo.trim(),
-      anio: anio && Number.isInteger(numero) && numero >= 1880 && numero <= 2100 ? numero : null,
-      tmdb_id: null,
-      poster: null,
-      sinopsis: null,
-      plataformas: [...new Set(donde.split(',').map((d) => d.trim().slice(0, 40)).filter(Boolean))].slice(0, 12),
-      notas: notas.trim() || null,
-    })
+    const hecho = await anadirParaVer(hogarId, { tipo, ...valor, tmdb_id: null, poster: null, sinopsis: null })
     setGuardando(false)
     if ('error' in hecho) return setError(hecho.error)
-    onListo()
+    onListo({ id: hecho.id, titulo: valor.titulo })
   }
 
   return (
     <form onSubmit={guardar} className="flex flex-col gap-4">
-      <TituloSeccion dibujo="✍️" titulo="Escribirla a mano" color="planes" />
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-stone-700">Título</span>
-        <input className={campo} value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} required />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-stone-700">
-          Año <span className="font-normal text-stone-400">(opcional)</span>
-        </span>
-        <input className={`${campo} max-w-32`} value={anio} onChange={(e) => setAnio(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="2024" />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-stone-700">
-          ¿Dónde se ve? <span className="font-normal text-stone-400">(opcional, separadas por comas)</span>
-        </span>
-        <input className={campo} value={donde} onChange={(e) => setDonde(e.target.value)} placeholder="Netflix, Filmin…" maxLength={200} />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-stone-700">
-          Notas <span className="font-normal text-stone-400">(opcional)</span>
-        </span>
-        <textarea className={`${campo} min-h-20`} value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={1000} placeholder="Nos la recomendó Marta…" />
-      </label>
+      <TituloSeccion dibujo="✍️" titulo="Añadirla a mano" subtitulo="Con el título basta" color="planes" />
+      <CamposParaVer estado={estado} onCambio={setEstado} nuestras={nuestras} />
+      {repetida && (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          Ya tenéis «{repetida.titulo}»{repetida.anio ? ` (${repetida.anio})` : ''} en la lista{repetida.visto ? ', como vista' : ''}. Si es otra distinta, añadidla igual.
+        </p>
+      )}
       {error && <p role="alert" className={avisoError}>{error}</p>}
-      <button type="submit" disabled={guardando || !titulo.trim()} className={botonPrincipal}>
+      <button type="submit" disabled={guardando || !valor.titulo} className={botonPrincipal}>
         {guardando ? 'Guardando…' : `Añadir ${TIPOS[tipo].una}`}
+      </button>
+      <button type="button" onClick={onCancelar} className="self-center px-4 py-1 text-sm font-medium text-stone-600">
+        Cancelar
       </button>
     </form>
   )

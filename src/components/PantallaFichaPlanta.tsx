@@ -8,8 +8,10 @@ import {
   enLosMeses,
   ESTACIONES,
   estacionDe,
+  HUMEDAD_CORTA,
   INICIALES_MESES,
   infoEstacion,
+  LUZ_CORTA,
   nombreDelMes,
   riegoSugerido,
   sitioDe,
@@ -27,11 +29,12 @@ import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoCuidado, nombreDeCuidado, type Cuidado, type Planta, type Tarea } from '../lib/tipos'
 import { useNombres } from '../lib/useNombres'
+import { useEsOrdenador } from '../lib/secciones'
 import { usePaginaDePlanta } from '../lib/wikipedia'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonPrincipal, botonSecundario } from './estilos'
 import { FotoPlanta } from './FotoPlanta'
-import { Desplegable, Etiqueta, TituloSeccion } from './Piezas'
+import { BotonHecho, Desplegable, Etiqueta, TituloSeccion } from './Piezas'
 
 type Props = {
   id: string
@@ -152,18 +155,7 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
               </p>
             )}
 
-            {conocida && (
-              <SugerenciasDelLibro
-                planta={planta}
-                ficha={conocida.ficha}
-                cuidados={datos.cuidados.map((c) => c.cuidado)}
-                hoy={hoy}
-                enviando={enviando}
-                onCambiarRiego={cambiarRiego}
-              />
-            )}
-
-            <section className="tarjeta order-3 lg:order-none">
+            <section className="tarjeta order-2 lg:order-none">
               <TituloSeccion dibujo="💧" titulo="Cuidados" subtitulo="Cada uno os avisa cuando toca" color="plantas" />
 
               {datos.cuidados.length === 0 && (
@@ -192,7 +184,7 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
                             <span className="flex-1">
                               <span className="block font-medium">{nombreDeCuidado(cuidado)}</span>
                               <span className="block text-sm text-stone-500">
-                                {textoFrecuencia(cuidado.frecuencia_dias).replace('cada', 'Cada')}
+                                {textoFrecuencia(cuidado.frecuencia_dias).replace('cada', 'Cada')} · última vez: {cuandoToca(cuidado.fecha_ultima).toLowerCase()}
                               </span>
                               {pendiente?.fecha_limite && (
                                 <span className={`block text-sm font-medium ${colorDeFecha(pendiente.fecha_limite)}`}>
@@ -207,16 +199,13 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
                             </span>
                           </button>
                           {pendiente && !abierto && (
-                            <button
-                              type="button"
+                            <BotonHecho
+                              toca={Boolean(pendiente.fecha_limite && diasHasta(pendiente.fecha_limite) <= 0)}
                               onClick={() => {
                                 setMarcando(pendiente.id)
                                 setMensaje(null)
                               }}
-                              className="shrink-0 rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)]"
-                            >
-                              Hecho
-                            </button>
+                            />
                           )}
                         </div>
                         {abierto && pendiente && (
@@ -240,6 +229,17 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
                 + Añadir cuidado
               </button>
             </section>
+
+            {conocida && (
+              <SugerenciasDelLibro
+                planta={planta}
+                ficha={conocida.ficha}
+                cuidados={datos.cuidados.map((c) => c.cuidado)}
+                hoy={hoy}
+                enviando={enviando}
+                onCambiarRiego={cambiarRiego}
+              />
+            )}
 
             {conocida && <ConsejosDeAhora planta={planta} ficha={conocida.ficha} hoy={hoy} />}
 
@@ -312,7 +312,26 @@ function Lamina({
           </Etiqueta>
         </div>
       </div>
+      {ficha && (
+        <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="De un vistazo">
+          <DeUnVistazo dibujo="💧" titulo={`Riego en ${estacion.texto.toLowerCase()}`} valor={textoRiego(ficha.riego[estacion.valor]).replace(' (o menos)', '')} />
+          <DeUnVistazo dibujo="☀️" titulo="Luz" valor={LUZ_CORTA[ficha.luz]} />
+          <DeUnVistazo dibujo="🌡️" titulo="Aguanta hasta" valor={`${ficha.minima} °C`} />
+          <DeUnVistazo dibujo="💦" titulo="Humedad" valor={HUMEDAD_CORTA[ficha.humedad]} />
+        </dl>
+      )}
     </header>
+  )
+}
+
+function DeUnVistazo({ dibujo, titulo, valor }: { dibujo: string; titulo: string; valor: string }) {
+  return (
+    <div className="rounded-xl bg-plantas/60 px-2 py-2 text-center">
+      <dt className="text-xs text-stone-600">
+        <span aria-hidden="true">{dibujo}</span> {titulo}
+      </dt>
+      <dd className="text-sm font-semibold text-plantas-tinta first-letter:uppercase">{valor}</dd>
+    </div>
   )
 }
 
@@ -379,7 +398,7 @@ function SugerenciasDelLibro({
   }
   if (filas.length === 0) return null
   return (
-    <section className="tarjeta order-2 bg-linear-to-b from-plantas/60 to-white lg:order-none">
+    <section className="tarjeta order-3 bg-linear-to-b from-plantas/60 to-white lg:order-none">
       <TituloSeccion dibujo="💡" titulo="Os proponemos" subtitulo={`Para esta estación (${estacion.texto.toLowerCase()})`} color="plantas" />
       <ul className="mt-3 flex flex-col gap-4 text-stone-700">{filas}</ul>
     </section>
@@ -409,12 +428,14 @@ function ListaConsejos({ consejos }: { consejos: Consejo[] }) {
 function ConsejosDeAhora({ planta, ficha, hoy }: { planta: Planta; ficha: Ficha; hoy: string }) {
   const { estacion, sitio } = consejosDeAhora(ficha, hoy, planta.ubicacion)
   const info = infoEstacion(estacionDe(hoy))
+  const ordenador = useEsOrdenador()
   const avisos = [...estacion, ...sitio].filter((c) => c.aviso).length
   return (
     <>
       <Desplegable
         id="planta-ahora"
         dibujo={info.dibujo}
+        abiertoAlEmpezar={ordenador || avisos > 0}
         titulo={`Ahora, en ${info.texto.toLowerCase()}`}
         resumen={avisos > 0 ? `⚠️ ${avisos === 1 ? '1 cosa importante' : `${avisos} cosas importantes`}` : `${estacion.length} consejos para esta época`}
         color="plantas"
@@ -425,6 +446,7 @@ function ConsejosDeAhora({ planta, ficha, hoy }: { planta: Planta; ficha: Ficha;
       <Desplegable
         id="planta-sitio"
         dibujo="📍"
+        abiertoAlEmpezar={ordenador}
         titulo={planta.ubicacion ? `En su sitio: ${planta.ubicacion.toLowerCase()}` : 'En su sitio'}
         resumen={planta.ubicacion ? (sitio.length > 0 ? `${sitio.length} ${sitio.length === 1 ? 'consejo' : 'consejos'}` : 'Está bien ahí') : 'Dinos dónde está'}
         color="plantas"
@@ -481,6 +503,7 @@ function FichaDelLibro({
   const { ficha, deLaIA } = conocida
   const estacionHoy = estacionDe(hoy)
   const mes = Number(hoy.slice(5, 7))
+  const ordenador = useEsOrdenador()
   const [buscando, setBuscando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -498,6 +521,7 @@ function FichaDelLibro({
     <Desplegable
       id="planta-ficha"
       dibujo="📖"
+      abiertoAlEmpezar={ordenador}
       titulo="Su ficha"
       resumen={deLaIA ? `${ficha.comun} · ✨ la ha buscado la IA` : `${ficha.comun} · cómo cuidarla`}
       color="plantas"

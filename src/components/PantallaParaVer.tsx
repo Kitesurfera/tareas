@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { hoyComoTexto } from '../lib/fechas'
 import { normalizar } from '../lib/importarPlanes'
 import {
+  SITIOS_A_MANO,
   TIPOS,
   cambiarParaVer,
   candidatos,
   elegirQueVer,
   ganasDe,
+  juntarSitios,
   marcarGanas,
   ordenar,
   pedirAlServidor,
@@ -24,7 +26,9 @@ import {
 } from '../lib/paraVer'
 import { ir, volver } from '../lib/ruta'
 import type { Miembro } from '../lib/tipos'
+import { useCamposParaVer } from '../lib/useCamposParaVer'
 import { useMiembros } from '../lib/useMiembros'
+import { CamposParaVer } from './CamposParaVer'
 import { avisoError, botonPrincipal, botonSecundario, campo, estiloChip } from './estilos'
 import { TituloSeccion, Vacio } from './Piezas'
 import { AvisoTmdb, Caratula, GanasDeTodas, Plataformas, SelectorGanas, SelectorTipo } from './PiezasParaVer'
@@ -344,6 +348,7 @@ function FilaParaVer({
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [cambiando, setCambiando] = useState(false)
 
   async function hacer(accion: () => Promise<string | null>, mensaje?: string) {
     setEnviando(true)
@@ -364,7 +369,9 @@ function FilaParaVer({
       const { resultado } = await pedirAlServidor<{ resultado: ResultadoTmdb }>({ accion: 'detalle', tipo: item.tipo, tmdb_id: item.tmdb_id })
       const nombres = resultado.plataformas.map((p) => p.nombre).slice(0, 12)
       setEnviando(false)
-      await hacer(() => cambiarParaVer(item.id, { plataformas: nombres }), nombres.length ? `📺 Ahora está en: ${nombres.join(', ')}.` : '📺 Ahora mismo no está en ninguna plataforma de suscripción.')
+      // Lo que pusisteis a mano (cine, DVD…) se queda.
+      const aMano = item.plataformas.filter((p) => SITIOS_A_MANO.includes(p))
+      await hacer(() => cambiarParaVer(item.id, { plataformas: juntarSitios([...aMano, ...nombres]) }), nombres.length ? `📺 Ahora está en: ${nombres.join(', ')}.` : '📺 Ahora mismo no está en ninguna plataforma de suscripción.')
     } catch (e) {
       setEnviando(false)
       setError(e instanceof Error ? e.message : 'No se ha podido consultar.')
@@ -401,7 +408,17 @@ function FilaParaVer({
         </div>
       </div>
 
-      {abierta && (
+      {abierta && cambiando && (
+        <CambiarParaVer
+          item={item}
+          nuestras={nuestras}
+          onCerrar={(cambiada) => {
+            setCambiando(false)
+            if (cambiada) onCambio()
+          }}
+        />
+      )}
+      {abierta && !cambiando && (
         <div className="mt-3 flex animate-aparecer flex-col gap-3 rounded-2xl bg-stone-50 p-3">
           {item.sinopsis && <p className="text-sm text-stone-600">{item.sinopsis}</p>}
           {item.notas && <p className="text-sm whitespace-pre-line text-stone-600">📝 {item.notas}</p>}
@@ -435,6 +452,9 @@ function FilaParaVer({
                 🔄 ¿Dónde está ahora?
               </button>
             )}
+            <button type="button" disabled={enviando} onClick={() => setCambiando(true)} className={`${boton} text-stone-600 ring-1 ring-stone-200`}>
+              ✏️ Cambiar
+            </button>
             <button
               type="button"
               disabled={enviando}
@@ -455,5 +475,34 @@ function FilaParaVer({
       )}
       {error && <p role="alert" className={`${avisoError} mt-2`}>{error}</p>}
     </li>
+  )
+}
+
+// ✏️ Corregir el título, el año, dónde se ve o las notas.
+function CambiarParaVer({ item, nuestras, onCerrar }: { item: ParaVer; nuestras: string[]; onCerrar: (cambiada: boolean) => void }) {
+  const { estado, setEstado, valor } = useCamposParaVer(item)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function guardar(evento: FormEvent) {
+    evento.preventDefault()
+    setGuardando(true)
+    const fallo = await cambiarParaVer(item.id, valor)
+    setGuardando(false)
+    if (fallo) return setError(fallo)
+    onCerrar(true)
+  }
+
+  return (
+    <form onSubmit={guardar} className="mt-3 flex animate-aparecer flex-col gap-4 rounded-2xl bg-stone-50 p-3" aria-label={`Cambiar ${item.titulo}`}>
+      <CamposParaVer estado={estado} onCambio={setEstado} nuestras={nuestras} />
+      {error && <p role="alert" className={avisoError}>{error}</p>}
+      <button type="submit" disabled={guardando || !valor.titulo} className={botonPrincipal}>
+        {guardando ? 'Guardando…' : 'Guardar'}
+      </button>
+      <button type="button" onClick={() => onCerrar(false)} className="self-center px-4 py-1 text-sm font-medium text-stone-600">
+        Cancelar
+      </button>
+    </form>
   )
 }

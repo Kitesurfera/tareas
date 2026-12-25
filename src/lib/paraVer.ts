@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from './errores'
+import { normalizar } from './importarPlanes'
 import { supabase } from './supabase'
 import type { Miembro } from './tipos'
 
@@ -206,7 +207,7 @@ export function marcarGanas(itemId: string, nivel: Nivel | null): Promise<string
   return hacer(supabase.rpc('marcar_ganas', { para_ver_id: itemId, nivel }))
 }
 
-export function cambiarParaVer(itemId: string, cambios: Partial<Pick<ParaVer, 'visto' | 'visto_en' | 'nos_gusto' | 'plataformas' | 'notas'>>) {
+export function cambiarParaVer(itemId: string, cambios: Partial<Pick<ParaVer, 'titulo' | 'anio' | 'visto' | 'visto_en' | 'nos_gusto' | 'plataformas' | 'notas'>>) {
   if (!supabase) return Promise.resolve('Sin conexión.')
   return hacer(supabase.from('para_ver').update(cambios).eq('id', itemId))
 }
@@ -229,6 +230,24 @@ export async function anadirParaVer(hogarId: string, nuevo: NuevoParaVer): Promi
   if (error) return { error: error.code === '23505' ? 'Ya está en vuestra lista.' : mensajeDeError(error) }
   return { id: (data as { id: string }).id }
 }
+
+// Sitios que no salen en internet: se ponen a mano. «🔄 ¿Dónde está ahora?» no los quita.
+export const SITIOS_A_MANO = ['Cine', 'DVD', 'La tele', 'YouTube', 'La tenemos guardada']
+
+export const separarSitios = (texto: string) => texto.split(',').map((s) => s.trim().slice(0, 40)).filter(Boolean)
+
+// Sin repetir y sin pasarse de lo que cabe en la base de datos (12 sitios y 400 letras).
+export function juntarSitios(sitios: string[]): string[] {
+  const juntos: string[] = []
+  for (const s of new Set(sitios)) {
+    if (juntos.length < 12 && [...juntos, s].join('|').length <= 400) juntos.push(s)
+  }
+  return juntos
+}
+
+// ¿Hay ya una con ese título? (Para avisar al escribirla a mano.)
+export const conEseTitulo = (lista: ParaVer[], tipo: TipoVer, titulo: string) =>
+  lista.find((p) => p.tipo === tipo && normalizar(p.titulo) === normalizar(titulo)) ?? null
 
 // Lo que viene de TMDB, listo para guardar en la lista.
 export const desdeTmdb = (r: ResultadoTmdb): NuevoParaVer => ({

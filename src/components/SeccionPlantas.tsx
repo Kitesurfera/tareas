@@ -31,6 +31,8 @@ function colorDeFecha(fecha: string): string {
 // En la pestaña Casa: las plantas (con su foto), qué les toca antes y «Hecho».
 export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
   const [filas, setFilas] = useState<Fila[] | null>(null)
+  // Los riegos que ya tocan (hoy o de antes), para marcarlos de una vez.
+  const [riegos, setRiegos] = useState<{ planta: Planta; tarea: Tarea }[]>([])
   const [fotos, setFotos] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [recarga, setRecarga] = useState(0)
@@ -73,6 +75,13 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
         (a.proximo?.tarea.fecha_limite ?? '9999').localeCompare(b.proximo?.tarea.fecha_limite ?? '9999'),
       )
       setFilas(lista)
+      setRiegos(
+        pendientes.flatMap((tarea) => {
+          const planta = (plantas.data as Planta[]).find((p) => p.id === tarea.planta_id)
+          const esRiego = listaCuidados.some((c) => c.id === tarea.cuidado_id && c.tipo === 'riego')
+          return planta && esRiego && tarea.fecha_limite && diasHasta(tarea.fecha_limite) <= 0 ? [{ planta, tarea }] : []
+        }),
+      )
       const rutas = lista.map((f) => f.planta.foto_ruta).filter((r): r is string => Boolean(r))
       if (rutas.length > 0) {
         const enlaces = await enlacesDeFotos(rutas)
@@ -92,6 +101,26 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
     setEnviando(false)
     if (error) return setError(mensajeDeError(error))
     setMarcando(null)
+    setRecarga((n) => n + 1)
+  }
+
+  // Varias plantas regadas hoy, de una vez.
+  async function regar(tareas: Tarea[]) {
+    if (!supabase) return
+    setEnviando(true)
+    setError(null)
+    setMensaje(null)
+    let hechas = 0
+    for (const tarea of tareas) {
+      const { error } = await supabase.rpc('completar_tarea', { tarea_id: tarea.id, hecha_el: hoyComoTexto() })
+      if (error) {
+        setError(mensajeDeError(error))
+        break
+      }
+      hechas++
+    }
+    setEnviando(false)
+    if (hechas > 0) setMensaje(hechas === 1 ? '💧 ¡Regada! Ya tiene su próxima fecha.' : `💧 ¡Regadas las ${hechas}! Cada una ya tiene su próxima fecha.`)
     setRecarga((n) => n + 1)
   }
 
@@ -146,6 +175,8 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
           le toca. Con su ficha del libro, sabréis cómo cuidarla en cada estación.
         </Vacio>
       )}
+
+      {riegos.length > 1 && <RegarVarias key={riegos.map((r) => r.tarea.id).join()} riegos={riegos} nombres={nombres} enviando={enviando} onRegar={regar} />}
 
       {/* Cambia la estación: el riego de algunas plantas ya no es el que necesitan. */}
       {conAjuste.length > 0 && (
@@ -255,5 +286,72 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
         </button>
       </div>
     </Desplegable>
+  )
+}
+
+// 💧 Cuando toca regar varias: se marcan todas de una vez. De entrada, las
+// vuestras de hoy; las que lleva otra persona se pueden añadir con un toque.
+function RegarVarias({
+  riegos,
+  nombres,
+  enviando,
+  onRegar,
+}: {
+  riegos: { planta: Planta; tarea: Tarea }[]
+  nombres: Nombres
+  enviando: boolean
+  onRegar: (tareas: Tarea[]) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  // null = aún no se ha tocado nada: las tuyas y las que no son de nadie.
+  const [elegidas, setElegidas] = useState<string[] | null>(null)
+  const deEntrada = riegos.filter(({ tarea }) => !tarea.responsable_id || nombres.esMia(tarea.responsable_id, tarea.fecha_limite)).map((r) => r.tarea.id)
+  const marcadas = elegidas ?? deEntrada
+  const seleccion = riegos.filter((r) => marcadas.includes(r.tarea.id)).map((r) => r.tarea)
+
+  return (
+    <div className="mt-3 rounded-2xl bg-vencimientos p-3 text-sm text-vencimientos-tinta">
+      <button type="button" aria-expanded={abierto} onClick={() => setAbierto(!abierto)} className="flex w-full items-center justify-between gap-2 text-left">
+        <span>
+          💧 <strong>Toca regar {riegos.length} plantas</strong>
+          <span className="block text-xs">Márcalas todas de una vez</span>
+        </span>
+        <span aria-hidden="true" className={abierto ? 'rotate-180' : ''}>▾</span>
+      </button>
+      {abierto && (
+        <div className="mt-2 flex flex-col gap-2">
+          <ul className="flex flex-col">
+            {riegos.map(({ planta, tarea }) => {
+              const quien = nombres.responsable(tarea.responsable_id)
+              return (
+                <li key={tarea.id}>
+                  <label className="flex min-h-11 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 shrink-0 accent-marca"
+                      checked={marcadas.includes(tarea.id)}
+                      onChange={(e) => setElegidas(e.target.checked ? [...marcadas, tarea.id] : marcadas.filter((id) => id !== tarea.id))}
+                    />
+                    <span>
+                      <span className="font-medium">{planta.nombre}</span>
+                      {planta.ubicacion && ` · ${planta.ubicacion}`}
+                      {quien && quien !== 'Tú' && ` · ${quien}`}
+                    </span>
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
+          <button
+            type="button"
+            disabled={enviando || seleccion.length === 0}
+            onClick={() => onRegar(seleccion)}
+            className="self-start rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgb(15_118_110/0.6)] disabled:opacity-60"
+          >
+            {enviando ? 'Apuntando…' : seleccion.length === 1 ? '✅ Regada hoy (1)' : `✅ Regadas hoy (${seleccion.length})`}
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
