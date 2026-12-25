@@ -9,10 +9,16 @@
 //   2. Casa: el resto se reparte en proporción a lo que ganó cada una. Si no
 //      llega, lo que falta sale del colchón y después de los ahorros (en
 //      proporción a lo que tiene cada una). Quien cubre, cubre: sin deudas.
-//   3. Caprichos: la bolsa común entera si lo que entró cubre la casa; si no,
-//      baja en la misma proporción.
-//   4. Lo que sobra va al colchón hasta su objetivo y, una vez lleno, a los
+//   3. Caprichos: a la hucha conjunta, la cantidad del mes entera si lo que
+//      entró cubre la casa; si no, baja en la misma proporción.
+//   4. Y a la hucha de cada una, un % de lo que ganó (de lo que le sobra: si
+//      no le sobra, ese mes no crece). Lo que no se gasta se acumula.
+//   5. Lo que sobra va al colchón hasta su objetivo y, una vez lleno, a los
 //      ahorros de quien lo ganó.
+//
+// El efectivo de cada una es una parte de sus ahorros (el resto está en el
+// banco): sacar del cajero no cambia lo que tiene. Si hay que tirar de los
+// ahorros, primero se usa lo del banco.
 //
 // Los meses se nombran por cuándo se ganó el dinero: las cuentas de
 // «2026-12» se hacen el 1 de enero y pagan la casa de enero.
@@ -29,9 +35,19 @@ export type AjustesDinero = {
   bolsa_comun: number
 }
 export type AjustesDelMes = Omit<AjustesDinero, 'empieza'>
-export type PerfilDinero = { miembro_id: string; porcentaje_reserva: number; meses_verano: number[] }
-export type IngresoMes = { miembro_id: string; mes: string; importe: number; porcentaje_reserva: number }
-export type Correccion = { que: 'colchon' | 'ahorros' | 'reserva'; miembro_id: string | null; mes: string; antes: boolean; importe: number }
+export type PerfilDinero = { miembro_id: string; porcentaje_reserva: number; porcentaje_caprichos: number; meses_verano: number[] }
+export type IngresoMes = { miembro_id: string; mes: string; importe: number; porcentaje_reserva: number; porcentaje_caprichos: number }
+export type Correccion = {
+  que: 'colchon' | 'ahorros' | 'reserva' | 'caprichos' | 'caprichos_comunes' | 'efectivo'
+  miembro_id: string | null
+  mes: string
+  antes: boolean
+  importe: number
+  // Un capricho pagado en efectivo: baja también de ahí.
+  en_efectivo?: boolean
+}
+// Lo que se apunta con «He gastado», «Entra» o «Sale» (se puede quitar).
+export type Movimiento = Correccion & { id: string; fecha: string }
 export type Persona = { id: string; nombre: string }
 
 export type DatosDinero = {
@@ -42,6 +58,7 @@ export type DatosDinero = {
   // Con qué ajustes se hizo cada mes (para que cambiarlos no toque lo de antes).
   meses: Record<string, AjustesDelMes>
   correcciones: Correccion[]
+  movimientos: Movimiento[]
 }
 
 // ---------------------------------------------------------------------
@@ -101,8 +118,10 @@ export type CuentaPersona = Persona & {
   casa: number
   deReserva: number
   deAhorros: number
-  // Lo que pone en la bolsa común de caprichos.
+  // Lo que pone en la hucha conjunta de caprichos.
   caprichos: number
+  // Lo que va a su propia hucha.
+  suCapricho: number
   alColchon: number
   aAhorros: number
 }
@@ -126,6 +145,11 @@ export type CuentaMes = {
   objetivo: number
   ahorros: Record<string, number>
   reservas: Record<string, number>
+  // Lo que hay en las huchas de caprichos.
+  huchas: Record<string, number>
+  huchaComun: number
+  // Qué parte de los ahorros está en efectivo.
+  efectivo: Record<string, number>
 }
 
 const redondo = (n: number) => Math.round(n * 100) / 100
@@ -148,6 +172,20 @@ export function repartir(total: number, pesos: number[]): number[] {
     const mayor = pesos.indexOf(Math.max(...pesos))
     partes[mayor] = redondo(partes[mayor] + falta)
   }
+  // Al redondear, que nadie ponga más de lo que tiene (si llega entre todas).
+  if (total <= suma + 0.001) {
+    partes.forEach((x, i) => {
+      let exceso = redondo(x - pesos[i])
+      if (exceso <= 0) return
+      partes[i] = pesos[i]
+      pesos.forEach((peso, j) => {
+        const cabe = Math.min(exceso, redondo(peso - partes[j]))
+        if (cabe <= 0) return
+        partes[j] = redondo(partes[j] + cabe)
+        exceso = redondo(exceso - cabe)
+      })
+    })
+  }
   return partes
 }
 
@@ -165,17 +203,24 @@ export function calcularMeses(d: DatosDinero, hasta: string): CuentaMes[] {
   let colchon = 0
   const ahorros: Record<string, number> = {}
   const reservas: Record<string, number> = {}
+  const huchas: Record<string, number> = {}
+  const efectivo: Record<string, number> = {}
+  let huchaComun = 0
   for (const p of d.personas) {
     ahorros[p.id] = 0
     reservas[p.id] = 0
+    huchas[p.id] = 0
+    efectivo[p.id] = 0
   }
   const corregir = (mes: string, antes: boolean) => {
     for (const c of d.correcciones) {
       if (c.antes !== antes || (c.mes !== mes && !(mes === primero && c.mes < primero && antes))) continue
       if (c.que === 'colchon') colchon = redondo(colchon + c.importe)
+      else if (c.que === 'caprichos_comunes') huchaComun = redondo(huchaComun + c.importe)
       else if (c.miembro_id && c.miembro_id in ahorros) {
-        const cual = c.que === 'ahorros' ? ahorros : reservas
+        const cual = { ahorros, reserva: reservas, caprichos: huchas, efectivo }[c.que]
         cual[c.miembro_id] = redondo(cual[c.miembro_id] + c.importe)
+        if (c.en_efectivo) efectivo[c.miembro_id] = redondo(efectivo[c.miembro_id] + c.importe)
       }
     }
   }
@@ -197,6 +242,7 @@ export function calcularMeses(d: DatosDinero, hasta: string): CuentaMes[] {
       deReserva: 0,
       deAhorros: 0,
       caprichos: 0,
+      suCapricho: 0,
       alColchon: 0,
       aAhorros: 0,
     }))
@@ -234,13 +280,18 @@ export function calcularMeses(d: DatosDinero, hasta: string): CuentaMes[] {
       const sacarDeAhorros = (cuanto: number) => {
         const hay = personas.map((p) => Math.max(0, ahorros[p.id]))
         const partes = repartir(Math.min(cuanto, hay.reduce((a, b) => a + b, 0)), hay)
-        partes.forEach((x, i) => (ahorros[personas[i].id] = redondo(ahorros[personas[i].id] - x)))
+        partes.forEach((x, i) => {
+          const { id } = personas[i]
+          const enElBanco = Math.max(0, redondo(ahorros[id] - efectivo[id]))
+          efectivo[id] = redondo(efectivo[id] - Math.min(Math.max(0, efectivo[id]), Math.max(0, redondo(x - enElBanco))))
+          ahorros[id] = redondo(ahorros[id] - x)
+        })
         return partes
       }
       const deAhorros = sacarDeAhorros(hueco)
       sinCubrir = redondo(hueco - deAhorros.reduce((a, b) => a + b, 0))
 
-      // 3. Los caprichos: primero de lo que sobra; si no llega, de los ahorros.
+      // 3. Los caprichos de todas: primero de lo que sobra; si no llega, de los ahorros.
       const sobra = disponible.map((x, i) => redondo(x - deIngresos[i]))
       caprichos = cobertura >= 1 ? bolsa_comun : Math.round(bolsa_comun * cobertura)
       const deSobras = repartir(Math.min(caprichos, redondo(sobra.reduce((a, b) => a + Math.max(0, b), 0))), sobra.map((x) => Math.max(0, x)))
@@ -248,8 +299,17 @@ export function calcularMeses(d: DatosDinero, hasta: string): CuentaMes[] {
       caprichos = redondo([...deSobras, ...deLosAhorros].reduce((a, b) => a + b, 0))
       caprichosDeAhorros = redondo(deLosAhorros.reduce((a, b) => a + b, 0))
 
-      // 4. Lo que sobra: al colchón hasta llenarlo y luego a sus ahorros.
-      const queda = sobra.map((x, i) => redondo(x - deSobras[i]))
+      huchaComun = redondo(huchaComun + caprichos)
+
+      // 4. La hucha de cada una: su % de lo que ganó, si le sobra.
+      personas.forEach((p, i) => {
+        const suyo = Math.round(((p.ingreso ?? 0) * (apuntes[i]?.porcentaje_caprichos ?? 0)) / 100)
+        p.suCapricho = Math.min(suyo, Math.max(0, redondo(sobra[i] - deSobras[i])))
+        huchas[p.id] = redondo(huchas[p.id] + p.suCapricho)
+      })
+
+      // 5. Lo que sobra: al colchón hasta llenarlo y luego a sus ahorros.
+      const queda = sobra.map((x, i) => redondo(x - deSobras[i] - personas[i].suCapricho))
       const positivos = queda.map((x) => Math.max(0, x))
       const alColchon = repartir(Math.min(Math.max(0, redondo(objetivo - colchon)), redondo(positivos.reduce((a, b) => a + b, 0))), positivos)
       personas.forEach((p, i) => {
@@ -264,7 +324,7 @@ export function calcularMeses(d: DatosDinero, hasta: string): CuentaMes[] {
       })
     }
     corregir(mes, false)
-    lista.push({ mes, completo, ajustes, personas, cobertura, casaDelColchon, sinCubrir, caprichos, caprichosDeAhorros, colchon, objetivo, ahorros: { ...ahorros }, reservas: { ...reservas } })
+    lista.push({ mes, completo, ajustes, personas, cobertura, casaDelColchon, sinCubrir, caprichos, caprichosDeAhorros, colchon, objetivo, ahorros: { ...ahorros }, reservas: { ...reservas }, huchas: { ...huchas }, huchaComun, efectivo: { ...efectivo } })
   }
   return lista
 }
@@ -294,8 +354,8 @@ export function fraseCasa(c: CuentaMes): string | null {
 
 export function fraseCaprichos(c: CuentaMes): string | null {
   if (!c.completo || c.ajustes.bolsa_comun <= 0) return null
-  if (c.cobertura >= 1) return c.caprichosDeAhorros > 0 ? `${dinero(c.caprichosDeAhorros)} salen de los ahorros.` : null
+  if (c.cobertura >= 1) return c.caprichosDeAhorros > 0 ? `De la parte conjunta, ${dinero(c.caprichosDeAhorros)} salen de los ahorros.` : null
   return c.caprichos > 0
-    ? `Lo que entró cubre el ${Math.round(c.cobertura * 100)} % de la casa, así que la bolsa baja a ${dinero(c.caprichos)} y sale de los ahorros.`
-    : 'Este mes la bolsa descansa.'
+    ? `Lo que entró cubre el ${Math.round(c.cobertura * 100)} % de la casa, así que a la conjunta van ${dinero(c.caprichos)}, de los ahorros.`
+    : 'Este mes la conjunta descansa.'
 }

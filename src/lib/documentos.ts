@@ -10,7 +10,7 @@ import { supabase } from './supabase'
 
 const ALMACEN = 'documentos'
 export const MAX_ARCHIVOS = 5
-const MAX_BYTES = 10 * 1024 * 1024
+export const MAX_BYTES = 10 * 1024 * 1024
 // Las fotos se reducen (y pierden el GPS) pero con letra legible.
 const LADO_FOTO = 2000
 
@@ -23,6 +23,8 @@ export type Documento = {
   tipo: TipoDocumento
   persona_id: string | null
   vencimiento_id: string | null
+  // La mascota, si es su cartilla.
+  mascota_id?: string | null
   caduca_el: string | null
   aviso_dias: number | null
   responsable_id: string | null

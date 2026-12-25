@@ -61,7 +61,7 @@ function Linea({ texto, nota, children }: { texto: string; nota?: string; childr
   )
 }
 
-type PersonaEditable = { ahorros: string; conReserva: boolean; pct: string; verano: number[]; reserva: string }
+type PersonaEditable = { ahorros: string; efectivo: string; pctCaprichos: string; hucha: string; conReserva: boolean; pct: string; verano: number[]; reserva: string }
 
 function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
   const { datos, empezado, existe, ahorrosDeAntes } = cuentas
@@ -70,6 +70,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
   const ahora = empezado ? cuentasHastaHoy(datos, hoy).ahora : null
   const [antes] = useState(() => ({
     colchon: ahora ? comoTexto(ahora.colchon) : '',
+    huchaComun: ahora ? comoTexto(ahora.huchaComun) : '',
     personas: Object.fromEntries(
       datos.personas.map((p): [string, PersonaEditable] => {
         const perfil = datos.perfiles.find((x) => x.miembro_id === p.id)
@@ -77,6 +78,9 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
           p.id,
           {
             ahorros: ahora ? comoTexto(ahora.ahorros[p.id]) : ahorrosDeAntes[p.id] ? comoTexto(ahorrosDeAntes[p.id]) : '',
+            efectivo: ahora ? comoTexto(ahora.efectivo[p.id]) : '',
+            pctCaprichos: perfil?.porcentaje_caprichos ? String(perfil.porcentaje_caprichos) : '',
+            hucha: ahora ? comoTexto(ahora.huchas[p.id]) : '',
             conReserva: (perfil?.porcentaje_reserva ?? 0) > 0,
             pct: String(perfil?.porcentaje_reserva || 25),
             verano: perfil?.meses_verano.length ? perfil.meses_verano : [6, 7, 8, 9],
@@ -90,6 +94,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
   const [mesesColchon, setMesesColchon] = useState(comoTexto(datos.ajustes.meses_colchon))
   const [bolsa, setBolsa] = useState(comoTexto(datos.ajustes.bolsa_comun))
   const [colchon, setColchon] = useState(antes.colchon)
+  const [huchaComun, setHuchaComun] = useState(antes.huchaComun)
   const [personas, setPersonas] = useState(antes.personas)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -104,7 +109,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
     const bolsa_comun = leerImporte(bolsa || '0')
     if (gasto_casa === null || gasto_casa <= 0 || gasto_casa > 1000000) return setError('Pon lo que cuesta la casa al mes.')
     if (meses_colchon === null || meses_colchon < 0 || meses_colchon > 24) return setError('El colchón puede ser de 0 a 24 meses.')
-    if (bolsa_comun === null || bolsa_comun < 0 || bolsa_comun > 100000) return setError('Revisa la bolsa de caprichos.')
+    if (bolsa_comun === null || bolsa_comun < 0 || bolsa_comun > 100000) return setError('Revisa los caprichos conjuntos.')
 
     // Lo que hay de verdad: se apunta la diferencia con lo calculado.
     const empieza = empezado ? mesDe(datos.ajustes.empieza) : mesParaEmpezar(hoy)
@@ -116,7 +121,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
     // el gasto de casa, las cuentas de este mes también cambian.
     const perfiles = datos.personas.map((p) => {
       const x = personas[p.id]
-      return { miembro_id: p.id, porcentaje_reserva: x.conReserva ? Number(x.pct) || 0 : 0, meses_verano: x.conReserva ? x.verano : [] }
+      return { miembro_id: p.id, porcentaje_reserva: x.conReserva ? Number(x.pct) || 0 : 0, porcentaje_caprichos: Number(x.pctCaprichos) || 0, meses_verano: x.conReserva ? x.verano : [] }
     })
     const delMes = { gasto_casa, meses_colchon, bolsa_comun }
     const saldra = empezado
@@ -128,7 +133,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
             meses: Object.fromEntries(Object.entries(datos.meses).map(([m, a]) => [m, m >= delCalendario ? delMes : a])),
             ingresos: datos.ingresos.map((i) => {
               const perfil = perfiles.find((x) => x.miembro_id === i.miembro_id)
-              return i.mes < delCalendario || !perfil ? i : { ...i, porcentaje_reserva: perfil.meses_verano.includes(numeroMes(i.mes)) ? perfil.porcentaje_reserva : 0 }
+              return i.mes < delCalendario || !perfil ? i : { ...i, porcentaje_caprichos: perfil.porcentaje_caprichos, porcentaje_reserva: perfil.meses_verano.includes(numeroMes(i.mes)) ? perfil.porcentaje_reserva : 0 }
             }),
           },
           hoy,
@@ -144,10 +149,18 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
       return null
     }
     let fallo = comparar('colchon', null, colchon, antes.colchon, saldra?.colchon ?? 0, 'lo que hay en el colchón')
+    fallo ??= comparar('caprichos_comunes', null, huchaComun, antes.huchaComun, saldra?.huchaComun ?? 0, 'lo que hay en la hucha conjunta')
     for (const p of datos.personas) {
       const x = personas[p.id]
       const pct = Number(x.pct)
+      const pctCaprichos = Number(x.pctCaprichos)
       fallo ??= comparar('ahorros', p.id, x.ahorros, antes.personas[p.id].ahorros, saldra?.ahorros[p.id] ?? 0, `los ahorros de ${p.nombre}`)
+      fallo ??= comparar('efectivo', p.id, x.efectivo, antes.personas[p.id].efectivo, saldra?.efectivo[p.id] ?? 0, `el efectivo de ${p.nombre}`)
+      // El efectivo es una parte de los ahorros: no puede haber más.
+      if (x.efectivo !== antes.personas[p.id].efectivo && (leerImporte(x.efectivo || '0') ?? 0) > (leerImporte(x.ahorros || '0') ?? 0))
+        fallo ??= `Los ahorros de ${p.nombre} incluyen su efectivo: tienen que ser al menos ${dinero(leerImporte(x.efectivo) ?? 0)}.`
+      fallo ??= comparar('caprichos', p.id, x.hucha, antes.personas[p.id].hucha, saldra?.huchas[p.id] ?? 0, `la hucha de ${p.nombre}`)
+      if (!(Number.isInteger(pctCaprichos) && pctCaprichos >= 0 && pctCaprichos <= 100)) fallo ??= `El % de caprichos de ${p.nombre} va de 0 a 100.`
       fallo ??= comparar('reserva', p.id, x.reserva, antes.personas[p.id].reserva, saldra?.reservas[p.id] ?? 0, `la reserva de ${p.nombre}`)
       if (x.conReserva && !(Number.isInteger(pct) && pct >= 1 && pct <= 100)) fallo ??= `El % de la reserva de ${p.nombre} va de 1 a 100.`
       if (x.conReserva && (x.verano.length === 0 || x.verano.length === 12)) fallo ??= `Elige los meses en los que ${p.nombre} aparta (de 1 a 11).`
@@ -206,9 +219,14 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
         <Linea texto="Hay ahora en el colchón">
           <CampoEuros etiqueta="Hay ahora en el colchón" texto={colchon} onCambio={setColchon} />
         </Linea>
-        <Linea texto="Caprichos al mes" nota="El máximo de la bolsa común.">
-          <CampoEuros etiqueta="Caprichos al mes" texto={bolsa} onCambio={setBolsa} />
+        <Linea texto="Caprichos conjuntos" nota="Lo que va cada mes a la hucha de las dos.">
+          <CampoEuros etiqueta="Caprichos conjuntos al mes" texto={bolsa} onCambio={setBolsa} />
         </Linea>
+        {empezado && (
+          <Linea texto="Hay ahora en la hucha conjunta">
+            <CampoEuros etiqueta="Hay ahora en la hucha conjunta" texto={huchaComun} onCambio={setHuchaComun} />
+          </Linea>
+        )}
       </Tarjeta>
 
       {datos.personas.map((p) => {
@@ -218,9 +236,30 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
             <h2 className="flex items-center gap-2 text-lg font-bold">
               <Avatar id={p.id} nombre={p.nombre} pequeno /> {p.nombre}
             </h2>
-            <Linea texto="Ahorros ahora" nota="Los suyos, sin el colchón.">
+            <Linea texto="Ahorros ahora" nota="Todos: banco y efectivo, sin el colchón.">
               <CampoEuros etiqueta={`Ahorros de ${p.nombre}`} texto={x.ahorros} onCambio={(t) => cambiar(p.id, { ahorros: t })} />
             </Linea>
+            <Linea texto="💵 De ellos, en efectivo">
+              <CampoEuros etiqueta={`Efectivo de ${p.nombre}`} texto={x.efectivo} onCambio={(t) => cambiar(p.id, { efectivo: t })} />
+            </Linea>
+            <Linea texto="🎈 A sus caprichos" nota="De lo que gana cada mes.">
+              <span className="flex shrink-0 items-center gap-2">
+                <input
+                  className={`${campoBase} w-20 py-2 text-center`}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label={`Porcentaje para caprichos de ${p.nombre}`}
+                  value={x.pctCaprichos}
+                  onChange={(e) => cambiar(p.id, { pctCaprichos: e.target.value })}
+                />
+                %
+              </span>
+            </Linea>
+            {empezado && (
+              <Linea texto="Hay ahora en su hucha">
+                <CampoEuros etiqueta={`Hucha de ${p.nombre}`} texto={x.hucha} onCambio={(t) => cambiar(p.id, { hucha: t })} />
+              </Linea>
+            )}
             <label className="flex items-center justify-between gap-3">
               <span className="font-medium">🧊 Reserva para el invierno</span>
               <input type="checkbox" aria-label={`Reserva para el invierno de ${p.nombre}`} className="h-6 w-6 accent-marca" checked={x.conReserva} onChange={(e) => cambiar(p.id, { conReserva: e.target.checked })} />

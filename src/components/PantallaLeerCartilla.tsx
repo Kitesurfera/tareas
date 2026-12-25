@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { agruparLecturas, leerCartilla, marcadaAlEmpezar, MAX_PAGINAS, PAGINAS_POR_GRUPO, type Lectura, type Propuesta, type ResultadoLectura } from '../lib/cartilla'
+import { cabeGuardado, guardarPdfDeCartilla } from '../lib/cartillaGuardada'
+import { esPdf } from '../lib/documentos'
 import { mensajeDeError } from '../lib/errores'
 import { cuandoToca, fechaCorta, hoyComoTexto, sumarDias, textoFrecuencia } from '../lib/fechas'
-import { esPdf, paginasDePdf } from '../lib/pdf'
+import { paginasDePdf } from '../lib/pdf'
 import { reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoTipo, TIPOS_TRATAMIENTO, type TipoTratamiento, type Tratamiento } from '../lib/tipos'
@@ -37,7 +39,9 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
   const [guardados, setGuardados] = useState(0)
   // «Preparando la página 3 de 20» (del PDF) o «páginas 9 a 16 de 20» (leyendo).
   const [avance, setAvance] = useState<string | null>(null)
-  const [hayPdf, setHayPdf] = useState(false)
+  const [pdfs, setPdfs] = useState<File[]>([])
+  const [guardarPdf, setGuardarPdf] = useState(true)
+  const [pdfGuardado, setPdfGuardado] = useState<{ texto: string; mal: boolean } | null>(null)
   const selector = useRef<HTMLInputElement>(null)
   const selectorPdf = useRef<HTMLInputElement>(null)
   // Lo ya leído, por si falla un grupo: al repetir, solo se lee lo que falta.
@@ -88,7 +92,7 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
     try {
       const { paginas, total } = await paginasDePdf(archivo, MAX_PAGINAS - fotos.length, (n, de) => setAvance(`Preparando la página ${n} de ${de}…`))
       setFotos([...fotos, ...paginas.map((p) => ({ id: crypto.randomUUID(), archivo: p.archivo, url: URL.createObjectURL(p.miniatura) }))])
-      setHayPdf(true)
+      setPdfs([...pdfs, archivo])
       if (paginas.length < total) setError(`El PDF tiene ${total} páginas y caben ${MAX_PAGINAS} en total: se han añadido las ${paginas.length} primeras.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido abrir el PDF.')
@@ -102,9 +106,23 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
     setFotos(fotos.filter((f) => f.id !== id))
   }
 
+  // El PDF, a la ficha (aparte de leerlo: si una cosa falla, la otra no).
+  async function guardarLosPdf() {
+    const caben = pdfs.filter(cabeGuardado)
+    if (!guardarPdf || caben.length === 0) return
+    if (!mascota) return setPdfGuardado({ texto: 'El PDF no se ha guardado: prueba desde su ficha.', mal: true })
+    try {
+      for (const pdf of caben) await guardarPdfDeCartilla(hogarId, mascota, pdf)
+      setPdfGuardado({ texto: `📄 PDF guardado en la ficha de ${mascota.nombre}.`, mal: false })
+    } catch (e) {
+      setPdfGuardado({ texto: `El PDF no se ha guardado: ${e instanceof Error ? e.message : 'prueba desde su ficha.'}`, mal: true })
+    }
+  }
+
   async function leer() {
     setPaso('leyendo')
     setError(null)
+    void guardarLosPdf()
     try {
       // De 8 en 8: es lo que cabe en un envío y lo que la IA lee bien.
       const lecturas: Lectura[] = []
@@ -210,7 +228,7 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
             </p>
             <p>
               🔒 No hace falta la página de tus datos (sección I): mejor no la fotografíes. Las fotos se mandan a
-              Gemma, una IA abierta que funciona en Cloudflare, solo para leerlas; <strong>la app no las guarda</strong>{' '}
+              Gemma, una IA abierta que funciona en Cloudflare, solo para leerlas; <strong>la app no guarda las fotos</strong>{' '}
               y Cloudflare no las usa para entrenar.
             </p>
             <p>
@@ -276,9 +294,26 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
                 </div>
               )
             )}
-            {hayPdf && fotos.length > 0 && (
+            {pdfs.length > 0 && fotos.length > 0 && (
+              <label className="mt-3 flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 shrink-0 accent-marca"
+                  checked={guardarPdf && pdfs.some(cabeGuardado)}
+                  disabled={!pdfs.some(cabeGuardado)}
+                  onChange={(e) => setGuardarPdf(e.target.checked)}
+                />
+                <span>
+                  Guardar también el PDF en la ficha
+                  <span className="block text-xs text-stone-500">
+                    {pdfs.every(cabeGuardado) ? 'Entero, en vuestro almacén privado.' : 'Pesa más de 10 MB: se puede leer, pero no guardar.'}
+                  </span>
+                </span>
+              </label>
+            )}
+            {pdfs.length > 0 && fotos.length > 0 && (
               <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-                Quita con ✕ las páginas con <strong>vuestros datos</strong> (sección I) y las que no tengan vacunas: irá más rápido.
+                Quita con ✕ las páginas con <strong>vuestros datos</strong> (sección I) y las que no tengan vacunas: irá más rápido. Solo se quitan de la lectura.
               </p>
             )}
             <p className="mt-2 text-center text-xs text-stone-500">
@@ -292,6 +327,12 @@ export function PantallaLeerCartilla({ mascotaId, hogarId, miUserId }: Props) {
             Leer {fotos.length === 1 ? 'la foto' : fotos.length > 1 ? `las ${fotos.length} páginas` : 'la cartilla'}
           </button>
         </>
+      )}
+
+      {pdfGuardado && (
+        <p role={pdfGuardado.mal ? 'alert' : 'status'} className={pdfGuardado.mal ? avisoError : 'rounded-xl bg-marca-suave/70 p-3 text-sm text-marca'}>
+          {pdfGuardado.texto}
+        </p>
       )}
 
       {paso === 'leyendo' && (
