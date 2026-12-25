@@ -77,8 +77,8 @@ export async function POST(request: Request): Promise<Response> {
     columna = 'respuesta_avisada_en'
     aviso =
       p.estado === 'aceptada'
-        ? { title: `💚 ${para.nombre_visible} se encarga`, body: `De ${n === 1 ? 'la tarea que le pediste' : `las ${n} cosas que le pediste`}. ¡Cuídate!`, url: '/#/tareas', tag: `ayuda-${p.id}` }
-        : { title: `${para.nombre_visible} hoy tampoco puede`, body: 'Quizá otra persona de casa, o lo movéis a otro día.', url: '/#/tareas', tag: `ayuda-${p.id}` }
+        ? { title: `💚 ${para.nombre_visible} se encarga`, body: `De ${n === 1 ? 'la tarea que le pediste' : `las ${n} cosas que le pediste`}. ¡Cuídate!`, url: '/#/', tag: `ayuda-${p.id}` }
+        : { title: `${para.nombre_visible} hoy tampoco puede`, body: 'Quizá otra persona de casa, o lo movéis a otro día.', url: '/#/', tag: `ayuda-${p.id}` }
   }
   if (!destino || !aviso || !columna) return Response.json({ avisados: 0 })
 

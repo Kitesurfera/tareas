@@ -119,6 +119,12 @@ export function esAutomatica(tarea: Tarea): boolean {
   return Boolean(tarea.tratamiento_id || tarea.vencimiento_id || tarea.rutina_id || tarea.cuidado_id || tarea.documento_id)
 }
 
+// Las rutinas y los cuidados de las plantas viven en la pestaña Casa: no se
+// mezclan con las tareas (una tarea a mano de tipo «Casa» sí es una tarea).
+export function esDeCasa(tarea: Pick<Tarea, 'rutina_id' | 'cuidado_id'>): boolean {
+  return Boolean(tarea.rutina_id || tarea.cuidado_id)
+}
+
 // Dónde se edita una tarea automática.
 export function rutaDeOrigen(tarea: Tarea): string | null {
   if (tarea.tratamiento_id) return `/tratamientos/${tarea.tratamiento_id}/editar`

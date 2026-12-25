@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from '../lib/errores'
 import { diasHasta } from '../lib/fechas'
-import { ir } from '../lib/ruta'
+import { ir, reemplazar } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
-import type { Tarea } from '../lib/tipos'
+import { esDeCasa, type Tarea } from '../lib/tipos'
 import { useAccionesTarea } from '../lib/useAccionesTarea'
 import { useNombres } from '../lib/useNombres'
 import { avisoError, botonPrincipalCorto, estiloChip } from './estilos'
-import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
+import { AvisoRecienHecha, ListaPorApartado, ListaTareas } from './ListaTareas'
 import { CabeceraPestana } from './CabeceraPestana'
 import { usePublicarResumen } from '../lib/resumenes'
 import { BarraAtajos, Desplegable, Vacio } from './Piezas'
@@ -39,7 +39,7 @@ const GRUPOS: Record<string, { id: string; dibujo: string; atajo: string }> = {
   'Sin fecha': { id: 'tareas-sin-fecha', dibujo: '📭', atajo: 'Sin fecha' },
 }
 
-// Lista de tareas del hogar.
+// Lista de tareas del hogar. Las rutinas y las plantas no salen aquí: están en Casa.
 export function PantallaTareas({ miUserId }: Props) {
   const nombres = useNombres(miUserId)
   const [pestana, setPestana] = useState<Pestana>('pendientes')
@@ -65,7 +65,7 @@ export function PantallaTareas({ miUserId }: Props) {
             .select('*')
             .eq('completada', true)
             .order('completada_en', { ascending: false })
-            .limit(50)
+            .limit(100)
     consulta.then(({ data, error }) => {
       if (!vigente) return
       if (error) setErrorCarga(mensajeDeError(error))
@@ -77,7 +77,7 @@ export function PantallaTareas({ miUserId }: Props) {
   }, [pestana, recarga])
 
   // Mientras cambia de pestaña no enseñamos la lista anterior.
-  const lista =
+  const todas =
     tareas?.pestana === pestana
       ? tareas.lista.filter(
           (t) =>
@@ -88,6 +88,10 @@ export function PantallaTareas({ miUserId }: Props) {
               : t.responsable_id === nombres.miMiembroId),
         )
       : null
+  // En «Hechas» sí están las de casa (es donde se ve lo que se hizo), en su propio grupo.
+  const lista = pestana === 'pendientes' ? (todas?.filter((t) => !esDeCasa(t)) ?? null) : todas
+  const deCasa = pestana === 'pendientes' ? (todas?.filter(esDeCasa) ?? []) : []
+  const deCasaHoy = deCasa.filter((t) => t.fecha_limite && diasHasta(t.fecha_limite) <= 0).length
   const error = errorCarga ?? acciones.error
 
   return (
@@ -162,8 +166,8 @@ export function PantallaTareas({ miUserId }: Props) {
           <Vacio dibujo={pestana === 'pendientes' ? '🎉' : '🌱'} color="tareas">
             {pestana === 'pendientes'
               ? soloMias
-                ? 'No tienes nada pendiente. ¡Disfruta!'
-                : 'No hay nada pendiente en el hogar. ¡Disfrutad!'
+                ? 'No tienes ninguna tarea pendiente. ¡Disfruta!'
+                : 'No hay ninguna tarea pendiente. ¡Disfrutad!'
               : 'Todavía no hay tareas hechas. La primera está al caer.'}
           </Vacio>
         </div>
@@ -180,8 +184,19 @@ export function PantallaTareas({ miUserId }: Props) {
 
       {lista && lista.length > 0 && pestana === 'hechas' && (
         <section className="tarjeta px-5 py-2">
-          <ListaTareas tareas={lista} acciones={acciones} nombres={nombres} />
+          <ListaPorApartado tareas={lista} acciones={acciones} nombres={nombres} />
         </section>
+      )}
+
+      {/* Lo de Casa no se mezcla: solo cuánto hay hoy y cómo llegar. */}
+      {deCasa.length > 0 && (
+        <button type="button" onClick={() => reemplazar('/casa')} className="flex items-center gap-3 rounded-2xl bg-casa/60 px-4 py-3 text-left text-sm text-casa-tinta">
+          <span aria-hidden="true" className="text-xl">🧹</span>
+          <span className="min-w-0 flex-1">
+            <strong>Rutinas y plantas</strong>, en Casa · {deCasaHoy > 0 ? `${deCasaHoy} para hoy` : 'al día ✓'}
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
       )}
     </main>
   )
