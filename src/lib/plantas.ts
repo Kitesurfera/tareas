@@ -51,3 +51,17 @@ export async function buscarFichaConIA(plantaId: string, texto: string): Promise
   if (error) return { ficha: null, error: mensajeDeError(error) }
   return { ficha, error: null }
 }
+
+// ---------------------------------------------------------------------
+// 💧 «La tierra aún está húmeda»
+// ---------------------------------------------------------------------
+
+// Cuántos días más esperar: las que se riegan a menudo, menos.
+export const diasDeEspera = (frecuencia: number) => (frecuencia <= 10 ? 2 : 4)
+
+// Deja el cuidado para dentro de unos días, sin darlo por hecho.
+export async function esperarCuidado(cuidadoId: string, dias: number): Promise<string | null> {
+  if (!supabase) return 'Sin conexión.'
+  const { error } = await supabase.rpc('esperar_cuidado', { el_cuidado: cuidadoId, dias })
+  return error ? mensajeDeError(error) : null
+}

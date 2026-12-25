@@ -1,8 +1,10 @@
-// «Probar aviso»: manda un aviso de prueba a los móviles de quien lo pide
-// (y solo a los suyos). Con { tipo: 'semana' }, le manda su resumen de la
+// «Probar aviso»: manda a los móviles de quien lo pide (y solo a los suyos)
+// su aviso de hoy, tal como le llegaría; si hoy no le toca nada, se lo dice.
+// Con { tipo: 'semana' }, le manda su resumen de la
 // semana de verdad (el del domingo), aunque no haya nada o ya lo recibiera.
 // Con { tipo: 'dinero' }, el aviso del día 1 para hacer las cuentas.
 import { ahoraEnEspana, avisoDelDinero, enviar, supabaseServidor, type Aviso, type Movil } from './_lib/avisos.js'
+import { avisoDelDia, type LoDelDia } from './_lib/avisoDiario.js'
 import { ajustesDe } from './_lib/horarios.js'
 import { avisoDeLaSemana, lunesDe, sumarDias, type CuentasSemana } from './_lib/semana.js'
 
@@ -29,14 +31,18 @@ export async function POST(request: Request): Promise<Response> {
 
   // «a las 9:00», la hora que eligió (⏰ Avisos a tu medida).
   const { hora } = await ajustesDe(supabase, usuario.user.id)
+  // Lo suyo de hoy, de verdad (si falta el SQL, el aviso de prueba sale igual).
+  const { dia } = ahoraEnEspana()
+  const { data: hoy } = delDinero ? { data: null } : await supabase.rpc('aviso_del_dia', { dia, solo_usuario: usuario.user.id })
+  const loDeHoy = (hoy as LoDelDia[] | null)?.[0]
   let enviados = 0
   for (const movil of (moviles ?? []) as Movil[]) {
-    if (await enviarYLimpiar(supabase, movil, delDinero ?? {
+    if (await enviarYLimpiar(supabase, movil, delDinero ?? (loDeHoy ? { ...avisoDelDia(loDeHoy, dia, 'manana'), tag: 'prueba' } : {
       title: '¡Los avisos funcionan! 🎉',
-      body: `Cada día a las ${hora}:00 te diremos lo que te toca.`,
+      body: `Hoy no te toca nada. Cada día a las ${hora}:00 te diremos lo que te toca.`,
       url: '/',
       tag: 'prueba',
-    })) enviados++
+    }))) enviados++
   }
   return Response.json({ enviados })
 }
