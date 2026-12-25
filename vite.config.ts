@@ -1,7 +1,23 @@
+import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// Archivos de pdf.js para leer las imágenes de algunos PDF escaneados (JPEG
+// 2000 y JBIG2). Se publican en /pdfjs/ y solo se descargan si hacen falta.
+function archivosDePdf(): Plugin {
+  const archivos = ['openjpeg_nowasm_fallback.js', 'jbig2_nowasm_fallback.js', 'LICENSE_OPENJPEG', 'LICENSE_JBIG2']
+  return {
+    name: 'archivos-de-pdf',
+    apply: 'build',
+    generateBundle() {
+      for (const nombre of archivos) {
+        this.emitFile({ type: 'asset', fileName: `pdfjs/${nombre}`, source: readFileSync(`node_modules/pdfjs-dist/wasm/${nombre}`) })
+      }
+    },
+  }
+}
 
 // Configuración de Vite: React para la interfaz, Tailwind para los estilos
 // y la PWA para poder instalar la app en el móvil.
@@ -9,6 +25,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    archivosDePdf(),
     VitePWA({
       // Cuando hay una versión nueva, se instala sola y se usa al volver a abrir.
       registerType: 'autoUpdate',
@@ -38,6 +55,8 @@ export default defineConfig({
         // rápido). Los datos del hogar NO se guardan: siempre se piden a
         // Supabase, así nunca ves datos viejos ni quedan copias en el móvil.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // Lo de leer PDF pesa mucho: se descarga solo al elegir uno.
+        globIgnores: ['**/pdf*', 'pdfjs/**'],
         navigateFallback: '/index.html',
         // Las direcciones del servidor (/api/…) no son pantallas de la app.
         navigateFallbackDenylist: [/^\/api\//],

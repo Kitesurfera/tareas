@@ -33,7 +33,10 @@ export type Propuesta = {
   existente: Tratamiento | null
 }
 
-export const MAX_PAGINAS = 8
+// Las que lee la IA de una vez, y las que se pueden añadir en total (un PDF
+// con la cartilla entera): se leen por grupos.
+export const PAGINAS_POR_GRUPO = 8
+export const MAX_PAGINAS = 40
 // Vercel no acepta envíos de más de ~4,5 MB: dejamos margen.
 const MAX_CARACTERES = 3_600_000
 
@@ -110,7 +113,7 @@ function comoTextoBase64(foto: Blob): Promise<string> {
   })
 }
 
-// Prepara las fotos (más pequeñas si hace falta, sin datos ocultos como el
+// Prepara un grupo de fotos (más pequeñas si hace falta, sin datos ocultos como el
 // GPS) y se las manda al servidor, que se las pasa a la IA (Gemma, en Cloudflare).
 export async function leerCartilla(archivos: File[]): Promise<ResultadoLectura> {
   if (!supabase) throw new Error('Sin conexión.')

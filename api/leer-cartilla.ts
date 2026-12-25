@@ -11,6 +11,7 @@ import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
 import { INSTRUCCIONES, validarResultado } from './_lib/cartilla.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error, type ParteDelMensaje } from './_lib/ia.js'
 
+// De una vez: si hay más (un PDF entero), la app las manda por grupos.
 const MAX_PAGINAS = 8
 const MAX_LECTURAS_AL_DIA = 10
 // Una página ya reducida en el móvil pesa unos 300-600 KB.
@@ -64,7 +65,7 @@ export async function POST(request: Request): Promise<Response> {
     .gte('creado_en', haceUnDia)
   if (errorCuenta) return error('No se ha podido comprobar el límite de lecturas.', 500)
   if ((count ?? 0) >= MAX_LECTURAS_AL_DIA) {
-    return error(`Ya habéis leído ${MAX_LECTURAS_AL_DIA} cartillas en las últimas 24 horas. Prueba mañana.`, 429)
+    return error(`Ya habéis hecho ${MAX_LECTURAS_AL_DIA} lecturas de la cartilla en las últimas 24 horas. Prueba mañana.`, 429)
   }
   // Se apunta antes de llamar a la IA: así cuentan también los intentos
   // fallidos. Si no se puede apuntar, no se sigue (sin límite no hay IA).
