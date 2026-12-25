@@ -35,13 +35,18 @@ export function SeccionDineroMes({ hogarId, abrir = false }: { hogarId: string; 
   const listo = cuentas.estado === 'listo' && cuentas.empezado ? cuentas.datos : null
   const { ahora, esperando } = listo ? cuentasHastaHoy(listo, hoy) : { ahora: null, esperando: false }
   const pendiente = Boolean(ahora && !esperando && !ahora.completo)
-  usePublicarResumen('dinero-mes', pendiente ? 1 : 0, pendiente)
 
   useEffect(() => {
     if (abrir) abrirDesplegable('dinero-mes')
   }, [abrir])
 
   const deEste = ahora ? nombreMes(sumarAlMes(ahora.mes, 1)) : ''
+  usePublicarResumen(
+    'dinero-mes',
+    pendiente ? 1 : 0,
+    pendiente,
+    cuentas.estado === 'cargando' ? undefined : !ahora ? 'Las cuentas' : pendiente ? `Falta ${nombreMes(ahora.mes)}` : conMayuscula(deEste),
+  )
   const resumen = !ahora
     ? 'Un número al mes y listo'
     : esperando
@@ -58,6 +63,7 @@ export function SeccionDineroMes({ hogarId, abrir = false }: { hogarId: string; 
       titulo={ahora ? conMayuscula(deEste) : 'Las cuentas de casa'}
       resumen={resumen}
       resumenAbierto={ahora ? null : undefined}
+      resumenBaldosa={ahora ? <strong className="text-lg text-stone-800">{conMayuscula(deEste)}</strong> : undefined}
       color="vencimientos"
     >
       <div className="mt-3 flex flex-col gap-3">

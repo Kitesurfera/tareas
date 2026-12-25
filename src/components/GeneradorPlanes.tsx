@@ -13,6 +13,7 @@ import {
   type Filtros,
 } from '../lib/planes'
 import { ir } from '../lib/ruta'
+import { useModoSeccion } from '../lib/secciones'
 import { botonPrincipal, botonSecundario, estiloChip } from './estilos'
 import { TituloSeccion } from './Piezas'
 import { AccionesPlan, BotonFavorito, DatosDelPlan, NotasConEnlaces, PastillaCategoria } from './PiezasPlanes'
@@ -21,6 +22,7 @@ type Props = { datos: DatosPlanes; onCambio: () => void }
 
 // «🎲 ¿Qué hacemos?»: un plan al azar de los vuestros, con filtros.
 export function GeneradorPlanes({ datos, onCambio }: Props) {
+  const oculta = useModoSeccion('planes-azar') === 'oculta'
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS)
   const [verFiltros, setVerFiltros] = useState(false)
   const [elegido, setElegido] = useState<string | null>(null)
@@ -43,7 +45,7 @@ export function GeneradorPlanes({ datos, onCambio }: Props) {
 
   if (datos.planes.length === 0) {
     return (
-      <section id="seccion-planes-azar" className="tarjeta flex scroll-mt-4 flex-col gap-3 ring-2 ring-planes">
+      <section id="seccion-planes-azar" hidden={oculta} className="tarjeta flex scroll-mt-4 flex-col gap-3 ring-2 ring-planes">
         <TituloSeccion dibujo="🎲" titulo="¿Qué hacemos?" subtitulo="Un plan al azar de los vuestros" color="planes" />
         <p className="text-sm text-stone-600">
           Apuntad los planes que os apetecen (una ruta, una peli, ese restaurante…) y aquí os saldrá uno al azar
@@ -60,7 +62,7 @@ export function GeneradorPlanes({ datos, onCambio }: Props) {
   const proxima = plan ? proximaVez(plan.id, datos.agenda) : null
 
   return (
-    <section id="seccion-planes-azar" className="tarjeta flex scroll-mt-4 flex-col gap-4 ring-2 ring-planes">
+    <section id="seccion-planes-azar" hidden={oculta} className="tarjeta flex scroll-mt-4 flex-col gap-4 ring-2 ring-planes">
       <TituloSeccion dibujo="🎲" titulo="¿Qué hacemos?" subtitulo="Un plan al azar de los vuestros" color="planes" />
 
       <button

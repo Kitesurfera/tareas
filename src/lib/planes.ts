@@ -107,6 +107,17 @@ export const textoEnergia = (e: Energia) => ENERGIAS[posicion(ENERGIAS, e)]
 export const textoPrecio = (p: Precio) => PRECIOS[posicion(PRECIOS, p)].texto
 export const textoDuracion = (d: Duracion) => DURACIONES[posicion(DURACIONES, d)].texto
 
+// «🙂 Normal · €€ · Un rato», en una línea (solo lo que esté apuntado).
+export function resumenDelPlan(plan: Pick<Plan, 'energia' | 'precio' | 'duracion'>): string {
+  return [
+    plan.energia && `${textoEnergia(plan.energia).dibujo} ${textoEnergia(plan.energia).texto}`,
+    plan.precio && textoPrecio(plan.precio),
+    plan.duracion && textoDuracion(plan.duracion),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 export type Filtros = {
   categoria: string | null // id de la categoría; null = todas
   energia: Energia | null // cómo vais de energía (justo esa)

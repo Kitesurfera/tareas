@@ -23,7 +23,8 @@ import { FormularioViaje, PantallaViajes } from './components/PantallaViajes'
 import { TarjetaViaje } from './components/TarjetaViaje'
 import { Marco } from './components/BarraPestanas'
 import { CabeceraPestana } from './components/CabeceraPestana'
-import { BarraAtajos } from './components/Piezas'
+import { Baldosas, Secciones } from './components/Secciones'
+import type { Seccion } from './lib/secciones'
 import { PantallaVencimientos } from './components/PantallaVencimientos'
 import { PantallaAjustesDinero } from './components/PantallaAjustesDinero'
 import {
@@ -110,6 +111,15 @@ async function buscarMiHogar(userId: string): Promise<Yo | null | 'error'> {
   const fila = data as unknown as { nombre_visible: string; hogares: Hogar }
   return { userId, nombre: fila.nombre_visible, hogar: fila.hogares }
 }
+
+// Lo del inicio que va debajo del calendario.
+const SECCIONES_INICIO: Seccion[] = [
+  { id: 'inicio-proximo', dibujo: '⏰', texto: 'Próximo' },
+  { id: 'inicio-planes', dibujo: '🎉', texto: 'Planes', soloSiHay: true },
+  { id: 'inicio-mascotas', dibujo: '🐾', texto: 'Mascotas' },
+  { id: 'inicio-equipo', dibujo: '💚', texto: 'En equipo' },
+  { id: 'inicio-ayuda', dibujo: '🔑', texto: 'Os ayudan', soloSiHay: true },
+]
 
 function Mensaje({ children }: { children: ReactNode }) {
   return (
@@ -497,7 +507,7 @@ function App() {
     const saludo = saludoDelMomento()
 
     return (
-      <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-6 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
+      <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:gap-6 lg:px-10 lg:py-10">
         <CabeceraPestana
           color="inicio"
           etiqueta={<>🏡 {yo.hogar.nombre}</>}
@@ -518,59 +528,51 @@ function App() {
           }
         />
 
-        {/* Botones para ir directa a cada tarjeta (con su número). */}
-        <BarraAtajos
-          etiqueta="Ir a una tarjeta del inicio"
-          atajos={[
-            { id: 'inicio-calendario', dibujo: '🗓️', texto: 'Hoy' },
-            { id: 'inicio-proximo', dibujo: '⏰', texto: 'Próximo' },
-            { id: 'inicio-planes', dibujo: '🎉', texto: 'Planes', soloSiHay: true },
-            { id: 'inicio-ayuda', dibujo: '🔑', texto: 'Quién os ayuda', soloSiHay: true },
-            { id: 'inicio-equipo', dibujo: '💚', texto: 'En equipo' },
-            { id: 'inicio-mascotas', dibujo: '🐾', texto: 'Mascotas' },
-          ]}
-        />
-
-        {/* El calendario, lo primero (en el ordenador, a todo el ancho). */}
         {/* «🙋 Hoy no puedo»: lo que te piden y lo que has pedido (solo si hay algo). */}
         <TarjetaHoyNoPuedo miUserId={yo.userId} />
 
+        {/* El calendario, lo primero (en el ordenador, a todo el ancho). */}
         <TarjetaCalendario miUserId={yo.userId} />
 
-        {/* En el móvil, una sola columna (en este orden). En el ordenador, dos:
-            a la izquierda los avisos y «Próximo»; a la derecha, el resto. */}
-        <div className="contents lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
-          <div className="contents lg:flex lg:flex-col lg:gap-6">
-            <TarjetaInstalar />
+        {/* En el móvil: los avisos (si hay), las baldosas y la sección elegida.
+            En el ordenador, dos columnas con todo: a la izquierda los avisos
+            y «Próximo»; a la derecha, el resto. */}
+        <Secciones pestana="inicio" secciones={SECCIONES_INICIO}>
+          <div className="contents lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+            <div className="contents lg:flex lg:flex-col lg:gap-6">
+              <TarjetaInstalar />
 
-            <TarjetaViaje miUserId={yo.userId} />
+              <TarjetaViaje miUserId={yo.userId} />
 
-            {misEncargos && misEncargos.length > 0 && (
-              <button
-                type="button"
-                onClick={() => ir('/encargos')}
-                className="tarjeta text-left ring-2 ring-marca/30"
-              >
-                <span className="block font-semibold">🔑 Tienes encargos</span>
-                <span className="block text-sm text-stone-600">
-                  De {misEncargos.map((e) => `«${e.hogar}»`).join(' y ')}. Toca para verlos ›
-                </span>
-              </button>
-            )}
+              {misEncargos && misEncargos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => ir('/encargos')}
+                  className="tarjeta text-left ring-2 ring-marca/30"
+                >
+                  <span className="block font-semibold">🔑 Tienes encargos</span>
+                  <span className="block text-sm text-stone-600">
+                    De {misEncargos.map((e) => `«${e.hogar}»`).join(' y ')}. Toca para verlos ›
+                  </span>
+                </button>
+              )}
 
-            <TarjetaAyuda />
+              <Baldosas color="inicio" etiqueta="Más cosas del inicio" barra={false} />
 
-            <TarjetaProximo miUserId={yo.userId} />
+              <TarjetaAyuda />
+
+              <TarjetaProximo miUserId={yo.userId} />
+            </div>
+
+            <div className="contents lg:flex lg:flex-col lg:gap-6">
+              <TarjetaPlanes />
+
+              <TarjetaCargaMental />
+
+              <TarjetaMascotas />
+            </div>
           </div>
-
-          <div className="contents lg:flex lg:flex-col lg:gap-6">
-            <TarjetaPlanes />
-
-            <TarjetaCargaMental />
-
-            <TarjetaMascotas />
-          </div>
-        </div>
+        </Secciones>
 
         <footer className="mt-auto text-center text-xs text-stone-400">
           Tareas · hecho en casa con 💚

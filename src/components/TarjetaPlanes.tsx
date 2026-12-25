@@ -13,7 +13,7 @@ export function TarjetaPlanes() {
   const proximos = (datos?.agenda ?? [])
     .filter((e) => !e.hecho && e.fecha >= hoy && e.fecha <= sumarDias(hoy, 30))
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
-  usePublicarResumen('inicio-planes', datos ? proximos.length : undefined)
+  usePublicarResumen('inicio-planes', datos ? proximos.length : undefined, false, proximos[0] ? cuandoToca(proximos[0].fecha) : undefined)
   if (!datos || proximos.length === 0) return null
   const primero = datos.planes.find((p) => p.id === proximos[0].plan_id)
 

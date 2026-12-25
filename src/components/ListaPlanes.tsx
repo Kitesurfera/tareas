@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { cuandoToca, fechaCorta } from '../lib/fechas'
 import { normalizar } from '../lib/importarPlanes'
-import { borrarPlanes, infoCategoria, proximaVez, ultimaVez, type DatosPlanes, type Plan } from '../lib/planes'
+import { borrarPlanes, infoCategoria, proximaVez, resumenDelPlan, ultimaVez, type DatosPlanes, type Plan } from '../lib/planes'
 import { ir } from '../lib/ruta'
-import { avisoError, botonSecundario, campo } from './estilos'
+import { avisoError, campo } from './estilos'
 import { usePublicarResumen } from '../lib/resumenes'
 import { Desplegable, Vacio } from './Piezas'
 import { AccionesPlan, BotonFavorito, DatosDelPlan, NotasConEnlaces } from './PiezasPlanes'
 
 type Props = { datos: DatosPlanes; onCambio: () => void }
 
-const enFila = 'md:w-auto md:flex-auto md:whitespace-nowrap'
+const accionPequena = 'rounded-full bg-marca-suave/70 px-3.5 py-2 text-sm font-semibold text-marca ring-1 ring-marca/15 transition hover:bg-marca-suave active:scale-[0.98]'
+
+// Con muchos planes, las categorías empiezan plegadas (así se ven todas a la vez).
+const POCOS = 6
 
 const plural = (n: number) => (n === 1 ? '1 plan' : `${n} planes`)
 
@@ -20,6 +23,8 @@ const plural = (n: number) => (n === 1 ? '1 plan' : `${n} planes`)
 export function ListaPlanes({ datos, onCambio }: Props) {
   const [abierto, setAbierto] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
+  // Las categorías que se han tocado: su estado manda sobre el de empezar.
+  const [tocadas, setTocadas] = useState<Record<string, boolean>>({})
   const [eligiendo, setEligiendo] = useState(false)
   const [elegidos, setElegidos] = useState<Set<string>>(new Set())
   const [borrando, setBorrando] = useState(false)
@@ -79,7 +84,7 @@ export function ListaPlanes({ datos, onCambio }: Props) {
     dejarDeElegir()
   }
 
-  usePublicarResumen('planes-lista', datos.planes.length)
+  usePublicarResumen('planes-lista', datos.planes.length, false, datos.planes.length === 0 ? 'Ninguno aún' : datos.planes.length === 1 ? '1 plan' : `${datos.planes.length} planes`)
   const favoritos = datos.planes.filter((p) => p.favorito).length
 
   return (
@@ -155,11 +160,31 @@ export function ListaPlanes({ datos, onCambio }: Props) {
         const info = infoCategoria(datos.categorias, grupo.id)
         const ids = grupo.planes.map((p) => p.id)
         const todos = ids.every((id) => elegidos.has(id))
+        const clave = grupo.id ?? 'sin'
+        // Al buscar o elegir, todo a la vista.
+        const fija = eligiendo || busqueda.trim() !== ''
+        const desplegada = fija || (tocadas[clave] ?? datos.planes.length <= POCOS)
         return (
-          <div key={grupo.id ?? 'sin'} className="flex flex-col gap-1">
+          <div key={clave} className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
-              <h3 className={`self-start rounded-full px-3 py-1 text-xs font-bold ${info.suave}`}>
-                <span aria-hidden="true">{info.dibujo}</span> {info.nombre} · {grupo.planes.length}
+              <h3 className="min-w-0 flex-1">
+                {fija ? (
+                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${info.suave}`}>
+                    <span aria-hidden="true">{info.dibujo}</span> {info.nombre} · {grupo.planes.length}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTocadas((antes) => ({ ...antes, [clave]: !desplegada }))}
+                    aria-expanded={desplegada}
+                    className={`flex w-full items-center gap-2 rounded-2xl px-3.5 py-2.5 text-left text-sm font-bold ${info.suave}`}
+                  >
+                    <span aria-hidden="true" className="text-lg leading-none">{info.dibujo}</span>
+                    <span className="min-w-0 flex-1 truncate">{info.nombre}</span>
+                    <span className="font-semibold">{grupo.planes.length}</span>
+                    <span aria-hidden="true" className={`transition-transform ${desplegada ? 'rotate-180' : ''}`}>▾</span>
+                  </button>
+                )}
               </h3>
               {eligiendo && (
                 <button
@@ -172,6 +197,7 @@ export function ListaPlanes({ datos, onCambio }: Props) {
                 </button>
               )}
             </div>
+            {desplegada && (
             <ul className="divide-y divide-stone-100">
               {grupo.planes.map((plan) =>
                 eligiendo ? (
@@ -188,6 +214,7 @@ export function ListaPlanes({ datos, onCambio }: Props) {
                 ),
               )}
             </ul>
+            )}
           </div>
         )
       })}
@@ -206,15 +233,14 @@ export function ListaPlanes({ datos, onCambio }: Props) {
           </button>
         </div>
       ) : (
-        // En el móvil, uno debajo de otro; si hay sitio, en fila (y si no caben, saltan de línea sin partir el texto).
-        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">
-          <button type="button" onClick={() => ir('/planes/nuevo')} className={`${botonSecundario} ${enFila}`}>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => ir('/planes/nuevo')} className={accionPequena}>
             + Añadir plan
           </button>
-          <button type="button" onClick={() => ir('/planes/importar')} className={`${botonSecundario} ${enFila}`}>
+          <button type="button" onClick={() => ir('/planes/importar')} className={accionPequena}>
             📄 Añadir varios
           </button>
-          <button type="button" onClick={() => ir('/planes/categorias')} className={`${botonSecundario} ${enFila}`}>
+          <button type="button" onClick={() => ir('/planes/categorias')} className={accionPequena}>
             🏷️ Categorías
           </button>
         </div>
@@ -252,14 +278,12 @@ function FilaPlan({ plan, datos, abierto, onAbrir, onCambio }: { plan: Plan; dat
       <div className="flex items-start gap-2">
         <button type="button" onClick={onAbrir} aria-expanded={abierto} className="flex min-w-0 flex-1 flex-col items-start gap-1 py-1 text-left">
           <span className="font-medium">{plan.nombre}</span>
-          <span className="flex flex-wrap gap-1.5">
-            <DatosDelPlan plan={plan} />
-            {proxima && (
-              <span className="text-xs font-medium text-planes-tinta">
-                📅 {fechaCorta(proxima.fecha)} · {cuandoToca(proxima.fecha).toLowerCase()}
-              </span>
-            )}
-          </span>
+          {resumenDelPlan(plan) && <span className="text-xs text-stone-500">{resumenDelPlan(plan)}</span>}
+          {proxima && (
+            <span className="text-xs font-medium text-planes-tinta">
+              📅 {fechaCorta(proxima.fecha)} · {cuandoToca(proxima.fecha).toLowerCase()}
+            </span>
+          )}
         </button>
         <BotonFavorito plan={plan} onCambio={onCambio} />
       </div>

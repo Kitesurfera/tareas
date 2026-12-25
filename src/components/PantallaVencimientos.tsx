@@ -18,7 +18,9 @@ import { useNombres } from '../lib/useNombres'
 import { avisoError, botonSecundario } from './estilos'
 import { CabeceraPestana } from './CabeceraPestana'
 import { usePublicarResumen } from '../lib/resumenes'
-import { BarraAtajos, Desplegable } from './Piezas'
+import { Desplegable } from './Piezas'
+import { Baldosas, Secciones } from './Secciones'
+import type { Seccion } from '../lib/secciones'
 import { SeccionDineroMes } from './SeccionDineroMes'
 import { SeccionDocumentos } from './SeccionDocumentos'
 
@@ -27,6 +29,13 @@ type Props = {
   hogarId: string
   abrirCuentas?: boolean
 }
+
+const BALDOSAS: Seccion[] = [
+  { id: 'dinero-mes', dibujo: '💶', texto: 'Este mes' },
+  { id: 'venc-seguros', dibujo: '🛡️', texto: 'Seguros' },
+  { id: 'venc-suscripciones', dibujo: '🔁', texto: 'Suscripciones' },
+  { id: 'venc-documentos', dibujo: '📂', texto: 'Documentos' },
+]
 
 const SECCIONES: { tipo: TipoVencimiento; id: string; titulo: string; dibujo: string; vacio: string; boton: string }[] = [
   {
@@ -91,104 +100,98 @@ export function PantallaVencimientos({ miUserId, hogarId, abrirCuentas }: Props)
     .sort((a, b) => a.proxima.localeCompare(b.proxima))
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">
-      <CabeceraPestana color="vencimientos" titulo="Dinero" subtitulo="Las cuentas de casa, seguros, suscripciones y papeles." dibujo="💶" />
-      <BarraAtajos
-        etiqueta="Ir a una sección de Dinero"
-        atajos={[
-          { id: 'dinero-mes', dibujo: '💶', texto: 'Cuentas' },
-          { id: 'venc-seguros', dibujo: '🛡️', texto: 'Seguros' },
-          { id: 'venc-suscripciones', dibujo: '🔁', texto: 'Suscripciones' },
-          { id: 'venc-documentos', dibujo: '📂', texto: 'Documentos' },
-        ]}
-      />
+    <Secciones pestana="dinero" secciones={BALDOSAS} abrir={abrirCuentas ? 'dinero-mes' : undefined}>
+      <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:gap-5 lg:px-10 lg:py-10">
+        <CabeceraPestana color="vencimientos" titulo="Dinero" subtitulo="Las cuentas de casa, seguros, suscripciones y papeles." dibujo="💶" />
+        <Baldosas color="vencimientos" etiqueta="Secciones de Dinero" />
 
-      <SeccionDineroMes hogarId={hogarId} abrir={abrirCuentas} />
+        <SeccionDineroMes hogarId={hogarId} abrir={abrirCuentas} />
 
-      {error && <p role="alert" className={avisoError}>{error}</p>}
-      {lista === null && !error && <p className="text-center text-stone-400">Cargando…</p>}
+        {error && <p role="alert" className={avisoError}>{error}</p>}
+        {lista === null && !error && <p className="text-center text-stone-400">Cargando…</p>}
 
-      {/* En el ordenador, seguros y suscripciones uno al lado del otro. */}
-      <div className="contents lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
-        {lista &&
-          SECCIONES.map((seccion) => {
-            const delTipo = conProxima.filter((v) => v.tipo === seccion.tipo)
-            return (
-              <SeccionVencimientos key={seccion.tipo} seccion={seccion} delTipo={delTipo}>
-                {delTipo.length === 0 && <p className="mt-3 text-sm text-stone-500">{seccion.vacio}</p>}
-                <ul className="mt-2 divide-y divide-stone-100">
-                  {delTipo.map((v) => {
-                    const dias = diasHasta(v.proxima)
-                    const color = dias < 0 ? 'text-red-700' : dias <= 7 ? 'text-amber-700' : 'text-stone-600'
-                    const encargada = nombres.responsable(v.responsable_id)
-                    return (
-                      <li key={v.id}>
-                        <button
-                          type="button"
-                          onClick={() => ir(`/vencimientos/${v.id}/editar`)}
-                          className="flex w-full items-start gap-3 py-3 text-left"
-                        >
-                          <span aria-hidden="true" className="text-2xl leading-none">{seccion.dibujo}</span>
-                          <span className="flex-1">
-                            <span className="flex items-baseline justify-between gap-2">
-                              <span className="font-medium">{v.nombre}</span>
-                              {v.importe !== null && (
-                                <span className="shrink-0 text-sm font-semibold text-stone-700">
-                                  {euros(v.importe)}
-                                  {periodoCorto(v.frecuencia_meses)}
-                                </span>
-                              )}
+        {/* En el ordenador, seguros y suscripciones uno al lado del otro. */}
+        <div className="contents lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+          {lista &&
+            SECCIONES.map((seccion) => {
+              const delTipo = conProxima.filter((v) => v.tipo === seccion.tipo)
+              return (
+                <SeccionVencimientos key={seccion.tipo} seccion={seccion} delTipo={delTipo}>
+                  {delTipo.length === 0 && <p className="mt-3 text-sm text-stone-500">{seccion.vacio}</p>}
+                  <ul className="mt-2 divide-y divide-stone-100">
+                    {delTipo.map((v) => {
+                      const dias = diasHasta(v.proxima)
+                      const color = dias < 0 ? 'text-red-700' : dias <= 7 ? 'text-amber-700' : 'text-stone-600'
+                      const encargada = nombres.responsable(v.responsable_id)
+                      return (
+                        <li key={v.id}>
+                          <button
+                            type="button"
+                            onClick={() => ir(`/vencimientos/${v.id}/editar`)}
+                            className="flex w-full items-start gap-3 py-3 text-left"
+                          >
+                            <span aria-hidden="true" className="text-2xl leading-none">{seccion.dibujo}</span>
+                            <span className="flex-1">
+                              <span className="flex items-baseline justify-between gap-2">
+                                <span className="font-medium">{v.nombre}</span>
+                                {v.importe !== null && (
+                                  <span className="shrink-0 text-sm font-semibold text-stone-700">
+                                    {euros(v.importe)}
+                                    {periodoCorto(v.frecuencia_meses)}
+                                  </span>
+                                )}
+                              </span>
+                              <span className={`block text-sm font-medium ${color}`}>
+                                {dias < 0 ? 'Venció' : 'Se renueva'} el {fechaCorta(v.proxima)} · {cuandoToca(v.proxima)}
+                              </span>
+                              <span className="block text-sm text-stone-500">
+                                {v.tipo === 'suscripcion' && v.frecuencia_meses === 1
+                                  ? 'Pago mensual'
+                                  : v.tipo === 'suscripcion' && v.frecuencia_meses === 12
+                                    ? 'Pago anual'
+                                    : textoFrecuenciaMeses(v.frecuencia_meses)}{' '}
+                                · {textoAviso(v.aviso_dias)}
+                                {encargada && ` · ${encargada}`}
+                              </span>
                             </span>
-                            <span className={`block text-sm font-medium ${color}`}>
-                              {dias < 0 ? 'Venció' : 'Se renueva'} el {fechaCorta(v.proxima)} · {cuandoToca(v.proxima)}
-                            </span>
-                            <span className="block text-sm text-stone-500">
-                              {v.tipo === 'suscripcion' && v.frecuencia_meses === 1
-                                ? 'Pago mensual'
-                                : v.tipo === 'suscripcion' && v.frecuencia_meses === 12
-                                  ? 'Pago anual'
-                                  : textoFrecuenciaMeses(v.frecuencia_meses)}{' '}
-                              · {textoAviso(v.aviso_dias)}
-                              {encargada && ` · ${encargada}`}
-                            </span>
-                          </span>
-                        </button>
-                        {/* Sus documentos (la póliza…), que se abren aparte. */}
-                        {documentos.datos?.documentos
-                          .filter((d) => d.vencimiento_id === v.id)
-                          .map((d) => (
-                            <button
-                              key={d.id}
-                              type="button"
-                              onClick={() => ir(`/documentos/${d.id}`)}
-                              className="mb-2 ml-11 inline-flex items-center gap-1 rounded-full bg-vencimientos px-3 py-1 text-xs font-semibold text-vencimientos-tinta hover:brightness-95"
-                            >
-                              📎 {d.titulo}
-                            </button>
-                          ))}
-                      </li>
-                    )
-                  })}
-                </ul>
-                <button
-                  type="button"
-                  onClick={() => ir(`/vencimientos/nuevo/${seccion.tipo}`)}
-                  className={`mt-3 ${botonSecundario}`}
-                >
-                  {seccion.boton}
-                </button>
-              </SeccionVencimientos>
-            )
-          })}
-      </div>
+                          </button>
+                          {/* Sus documentos (la póliza…), que se abren aparte. */}
+                          {documentos.datos?.documentos
+                            .filter((d) => d.vencimiento_id === v.id)
+                            .map((d) => (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => ir(`/documentos/${d.id}`)}
+                                className="mb-2 ml-11 inline-flex items-center gap-1 rounded-full bg-vencimientos px-3 py-1 text-xs font-semibold text-vencimientos-tinta hover:brightness-95"
+                              >
+                                📎 {d.titulo}
+                              </button>
+                            ))}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={() => ir(`/vencimientos/nuevo/${seccion.tipo}`)}
+                    className={`mt-3 ${botonSecundario}`}
+                  >
+                    {seccion.boton}
+                  </button>
+                  {delTipo.some((v) => v.aviso_dias !== null) && (
+                    <p className="mt-3 text-center text-xs text-stone-500">
+                      Los avisos aparecen en Próximo y en Tareas. Al marcarlos como hechos, la fecha pasa a la siguiente renovación.
+                    </p>
+                  )}
+                </SeccionVencimientos>
+              )
+            })}
+        </div>
 
-      <SeccionDocumentos datos={documentos.datos} error={documentos.error} miembros={miembros} vencimientos={lista} />
-
-      <p className="px-2 text-center text-xs text-stone-500">
-        Los avisos aparecen en Próximo y en Tareas. Al marcarlos como hechos, la
-        fecha pasa a la siguiente renovación.
-      </p>
-    </main>
+        <SeccionDocumentos datos={documentos.datos} error={documentos.error} miembros={miembros} vencimientos={lista} />
+      </main>
+    </Secciones>
   )
 }
 
@@ -205,7 +208,7 @@ function SeccionVencimientos({
 }) {
   const siguiente = delTipo[0]
   const pronto = delTipo.some((v) => diasHasta(v.proxima) <= 7)
-  usePublicarResumen(seccion.id, delTipo.length, pronto)
+  usePublicarResumen(seccion.id, delTipo.length, seccion.tipo === 'seguro' && pronto, siguiente ? cuandoToca(siguiente.proxima) : 'Ninguno aún')
   const total = delTipo.reduce((suma, v) => suma + alMes(v), 0)
   const resumen = siguiente
     ? [

@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase'
 import type { Mascota } from '../lib/tipos'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoMascota } from './FotoMascota'
+import { usePublicarResumen } from '../lib/resumenes'
 import { Desplegable, Vacio } from './Piezas'
 
 // Tarjeta del inicio con las mascotas del hogar.
@@ -40,12 +41,15 @@ export function TarjetaMascotas() {
     }
   }, [])
 
+  usePublicarResumen('inicio-mascotas', mascotas ? mascotas.length : undefined, false, mascotas ? mascotas.map((m) => m.nombre).join(', ') || 'Añadir' : undefined)
+
   return (
     <Desplegable
       id="inicio-mascotas"
       dibujo="🐾"
       titulo="Mascotas"
       resumen={mascotas && mascotas.length > 0 ? mascotas.map((m) => m.nombre).join(', ') : undefined}
+      resumenBaldosa={null}
       color="coral"
     >
 

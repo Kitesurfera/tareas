@@ -9,7 +9,7 @@ import { useNombres } from '../lib/useNombres'
 import { avisoError } from './estilos'
 import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
 import { usePublicarResumen } from '../lib/resumenes'
-import { Desplegable, Etiqueta, Vacio } from './Piezas'
+import { Desplegable, Vacio } from './Piezas'
 import { BotonHoyNoPuedo } from './HoyNoPuedo'
 
 type Props = {
@@ -17,7 +17,7 @@ type Props = {
 }
 
 const DIAS = 30
-const MAXIMO_EN_INICIO = 8
+const MAXIMO_EN_INICIO = 5
 
 // Tarjeta principal del inicio: lo que vence en los próximos 30 días
 // (y lo atrasado), ordenado por fecha y con quién se encarga.
@@ -63,7 +63,12 @@ export function TarjetaProximo({ miUserId }: Props) {
   // Cuenta también lo que cubres de quien está de viaje.
   const tuyas = proximas.filter((t) => nombres.esMia(t.responsable_id, t.fecha_limite)).length
   const error = errorCarga ?? acciones.error
-  usePublicarResumen('inicio-proximo', pendientes ? proximas.length : undefined, atrasadas > 0)
+  usePublicarResumen(
+    'inicio-proximo',
+    pendientes ? proximas.length : undefined,
+    atrasadas > 0,
+    pendientes ? (atrasadas > 0 ? `${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : proximas.length === 0 ? 'Nada ✓' : `${proximas.length} ${proximas.length === 1 ? 'cosa' : 'cosas'}`) : undefined,
+  )
 
   return (
     <Desplegable
@@ -71,6 +76,7 @@ export function TarjetaProximo({ miUserId }: Props) {
       dibujo="⏰"
       titulo="Próximo"
       color="inicio"
+      resumenBaldosa={proximas.length === 0 ? `Los próximos ${DIAS} días` : `${proximas.length} ${proximas.length === 1 ? 'cosa' : 'cosas'} en ${DIAS} días, ${tuyas} ${tuyas === 1 ? 'tuya' : 'tuyas'}`}
       accion={<BotonHoyNoPuedo miUserId={miUserId} />}
       resumen={
         proximas.length === 0
@@ -83,25 +89,8 @@ export function TarjetaProximo({ miUserId }: Props) {
               .filter(Boolean)
               .join(' · ')
       }
-      resumenAbierto={`Los próximos ${DIAS} días`}
     >
-      {proximas.length > 0 && (
-        <p className="mt-3 flex flex-wrap gap-1.5">
-          <Etiqueta className="bg-inicio text-inicio-tinta">
-            {proximas.length} {proximas.length === 1 ? 'cosa' : 'cosas'}
-          </Etiqueta>
-          <Etiqueta className="bg-tareas text-tareas-tinta">
-            {tuyas} {tuyas === 1 ? 'es tuya' : 'son tuyas'}
-          </Etiqueta>
-          {atrasadas > 0 && (
-            <Etiqueta className="bg-red-50 text-red-700">
-              {atrasadas} atrasada{atrasadas === 1 ? '' : 's'}
-            </Etiqueta>
-          )}
-        </p>
-      )}
-
-      <div className="mt-3 flex flex-col gap-3">
+      <div className="mt-2 flex flex-col gap-3">
         <AvisoRecienHecha acciones={acciones} />
         {error && <p role="alert" className={avisoError}>{error}</p>}
       </div>

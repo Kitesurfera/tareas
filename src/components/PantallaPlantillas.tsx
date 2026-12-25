@@ -1,6 +1,7 @@
 import { fechaCorta, hoyComoTexto } from '../lib/fechas'
 import { GRUPOS, SUGERIDAS, enMarcha, sufijoPlan, textoDias, usePlanDeAgenda, usePlantillas, type Plantilla, type Preparativo } from '../lib/plantillas'
 import { ir, volver } from '../lib/ruta'
+import { Baldosa } from './Secciones'
 import { avisoError } from './estilos'
 
 // #/plantillas y #/plantillas/elegir/plan/<id> (elegir una para un plan del
@@ -143,43 +144,25 @@ export function FilaPreparativo({ p }: { p: Preparativo }) {
   )
 }
 
-// En la pestaña Tareas: el acceso a «📋 Plantillas» y lo que está en marcha.
+// En la pestaña Tareas: el acceso a «📋 Plantillas», con lo que está en marcha.
 export function TarjetaPlantillas() {
   const { datos } = usePlantillas()
-  const enCurso = (datos?.preparativos ?? []).filter(enMarcha).slice(0, 3)
+  const enCurso = (datos?.preparativos ?? []).filter(enMarcha)
+  const primero = enCurso[0]
   return (
-    // Sin nada en marcha, en el móvil es una baldosa al lado de Regalos;
-    // con preparativos en marcha, ocupa todo el ancho (data-ancha).
-    <section
-      className={`tarjeta flex flex-col gap-3 ${enCurso.length > 0 ? '' : 'p-4 md:p-5'}`}
-      aria-label="Plantillas"
-      data-ancha={enCurso.length > 0 ? '' : undefined}
-    >
-      <button
-        type="button"
-        onClick={() => ir('/plantillas')}
-        className={`flex gap-3 text-left ${enCurso.length > 0 ? 'items-center' : 'flex-col items-start gap-2 md:flex-row md:items-center md:gap-3'}`}
-      >
-        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 -rotate-6 items-center justify-center rounded-2xl bg-tareas text-2xl">
-          📋
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-bold">Plantillas</span>
-          <span className={`text-sm text-stone-600 ${enCurso.length > 0 ? 'block truncate' : 'line-clamp-2 md:line-clamp-1'}`}>
-            {enCurso.length > 0 ? `${enCurso.length === 1 ? '1 en marcha' : `${enCurso.length} en marcha`} · mudanza, viajes, fiestas…` : 'Mudanza, viajes, fiestas, barbacoas… de un toque'}
-          </span>
-        </span>
-        <span aria-hidden="true" className={`text-xl text-stone-400 ${enCurso.length > 0 ? '' : 'hidden md:block'}`}>›</span>
-      </button>
-      {enCurso.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {enCurso.map((p) => (
-            <li key={p.id}>
-              <FilaPreparativo p={p} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <Baldosa
+      dibujo="📋"
+      titulo="Plantillas"
+      linea={
+        !primero
+          ? 'Mudanza, viajes, fiestas…'
+          : enCurso.length === 1
+            ? `${primero.hechas}/${primero.total} · ${primero.dibujo} ${primero.nombre}`
+            : `${enCurso.length} en marcha`
+      }
+      color="tareas"
+      enFila
+      onClick={() => ir('/plantillas')}
+    />
   )
 }

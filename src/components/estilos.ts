@@ -6,9 +6,11 @@ export const campoBase =
 // Campo de texto que ocupa todo el ancho.
 export const campo = `w-full ${campoBase}`
 
-// Botón principal: verde con un degradado suave y sombra de su color.
-export const botonPrincipal =
-  'w-full rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-5 py-3 font-semibold text-white shadow-[0_8px_18px_-8px_rgb(15_118_110/0.7)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:hover:brightness-100'
+// Botón principal (el «corto», sin ocupar todo el ancho): verde con un degradado suave y sombra de su color.
+export const botonPrincipalCorto =
+  'rounded-full bg-linear-to-b from-marca to-[#0b5f58] px-5 py-3 font-semibold text-white shadow-[0_8px_18px_-8px_rgb(15_118_110/0.7)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:hover:brightness-100'
+
+export const botonPrincipal = `w-full ${botonPrincipalCorto}`
 
 // Botón secundario: relleno suave en vez de solo el borde.
 export const botonSecundario =

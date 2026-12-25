@@ -33,7 +33,12 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
   const todos = datos?.documentos ?? []
   const pronto = todos.filter((d) => urgente(d.caduca_el)).length
   const caducados = todos.some((d) => d.caduca_el !== null && diasHasta(d.caduca_el) <= 0)
-  usePublicarResumen('venc-documentos', datos ? todos.length : undefined, caducados)
+  usePublicarResumen(
+    'venc-documentos',
+    datos ? todos.length : undefined,
+    caducados,
+    datos ? (todos.length === 0 ? 'Ninguno aún' : caducados ? 'Hay caducados' : pronto > 0 ? `${pronto} ${pronto === 1 ? 'caduca' : 'caducan'} pronto` : `${todos.length} guardados`) : undefined,
+  )
 
   return (
     <Desplegable
