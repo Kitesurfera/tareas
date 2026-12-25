@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { colorDePersona, SUAVE, type ColorSuave } from '../lib/colores'
-import { useResumenes } from '../lib/resumenes'
+import { abrirDesplegable, EVENTO_ABRIR, useResumenes } from '../lib/resumenes'
 
 // Título de una tarjeta: el dibujo en un sello de color, el título y, si
 // hace falta, una frase debajo y algo a la derecha.
@@ -104,7 +104,6 @@ export function Confeti() {
 // ---------------------------------------------------------------------
 
 const CLAVE_DESPLEGABLE = 'desplegable:'
-const EVENTO_ABRIR = 'abrir-desplegable'
 const EVENTO_TODOS = 'plegar-desplegables'
 
 function abiertoGuardado(id: string, alEmpezar: boolean): boolean {
@@ -237,14 +236,6 @@ export function BarraAtajos({ atajos, etiqueta }: { atajos: Atajo[]; etiqueta: s
     window.dispatchEvent(new CustomEvent(EVENTO_TODOS, { detail: { ids: atajos.map((a) => a.id), abrir: plegadas } }))
     setPlegadas(!plegadas)
   }
-  function ir(id: string) {
-    window.dispatchEvent(new CustomEvent(EVENTO_ABRIR, { detail: id }))
-    // Después de abrirla, para que se vea entera.
-    requestAnimationFrame(() => {
-      const movimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-      document.getElementById(`seccion-${id}`)?.scrollIntoView({ behavior: movimiento, block: 'start' })
-    })
-  }
   return (
     <nav aria-label={etiqueta} className="-mx-5 overflow-x-auto px-5 md:mx-0 md:px-0">
       <ul className="flex w-max gap-2 md:w-auto md:flex-wrap">
@@ -255,7 +246,7 @@ export function BarraAtajos({ atajos, etiqueta }: { atajos: Atajo[]; etiqueta: s
           <li key={a.id}>
             <button
               type="button"
-              onClick={() => ir(a.id)}
+              onClick={() => abrirDesplegable(a.id)}
               className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 shadow-[0_1px_2px_rgb(60_40_20/0.06)] ring-1 ring-stone-900/10"
             >
               <span aria-hidden="true">{a.dibujo}</span>

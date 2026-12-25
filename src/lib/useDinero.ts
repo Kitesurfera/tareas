@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AjustesDinero, DatosDinero, GastoPrevisto, Movimiento, PerfilDinero, PrevistoDinero, Renovacion } from './dinero'
+import { calcularMeses, mesDe, mesDeLasCuentas, sumarAlMes, type AjustesDelMes, type Correccion, type CuentaMes, type DatosDinero, type IngresoMes, type PerfilDinero } from './dinero'
 import { mensajeDeError } from './errores'
 import { supabase } from './supabase'
 import { useMiembros } from './useMiembros'
@@ -9,30 +9,40 @@ import { useMiembros } from './useMiembros'
 
 export const EVENTO_DINERO = 'dinero-cambiado'
 export const avisarDineroCambiado = () => window.dispatchEvent(new Event(EVENTO_DINERO))
+export const FALTA_SQL = 'Falta ejecutar en Supabase el SQL del dinero (20261224100000_dinero_simple.sql).'
 
 export type EstadoDinero =
   | { estado: 'cargando' }
   | { estado: 'error'; mensaje: string }
   | { estado: 'falta-sql' }
-  | { estado: 'sin-empezar' }
-  | { estado: 'listo'; datos: DatosDinero }
+  // «existe»: ya hay una fila de ajustes (de las cuentas de antes).
+  | { estado: 'listo'; datos: DatosDinero; empezado: boolean; existe: boolean; ahorrosDeAntes: Record<string, number> }
 
+type Fila = Record<string, unknown>
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v ?? 0))
 
 // ¿El error es porque falta ejecutar el SQL (la tabla no existe)?
 function faltaLaTabla(error: { code?: string; message?: string } | null): boolean {
-  return Boolean(error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message ?? '')))
+  return Boolean(error && (error.code === '42P01' || error.code === '42703' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message ?? '')))
 }
 
-export function useDinero(): EstadoDinero & { recargar: () => void } {
+export function useDinero(): EstadoDinero {
   const { miembros, error: errorMiembros } = useMiembros()
   const [estado, setEstado] = useState<EstadoDinero>({ estado: 'cargando' })
   const [recarga, setRecarga] = useState(0)
 
   useEffect(() => {
     const alCambiar = () => setRecarga((n) => n + 1)
+    // Al volver a la app, por si la otra persona ha puesto lo suyo.
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') alCambiar()
+    }
     window.addEventListener(EVENTO_DINERO, alCambiar)
-    return () => window.removeEventListener(EVENTO_DINERO, alCambiar)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      window.removeEventListener(EVENTO_DINERO, alCambiar)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [])
 
   useEffect(() => {
@@ -40,127 +50,87 @@ export function useDinero(): EstadoDinero & { recargar: () => void } {
     let vigente = true
     const cliente = supabase
     void (async () => {
-      const ajustes = await cliente.from('ajustes_dinero').select('*').maybeSingle()
-      if (!vigente) return
-      if (faltaLaTabla(ajustes.error)) return setEstado({ estado: 'falta-sql' })
-      if (ajustes.error) return setEstado({ estado: 'error', mensaje: mensajeDeError(ajustes.error) })
-      const filaAjustes = (Array.isArray(ajustes.data) ? ajustes.data[0] : ajustes.data) as Record<string, unknown> | undefined | null
-      if (!filaAjustes) return setEstado({ estado: 'sin-empezar' })
-      const [perfiles, previstos, presupuesto, movimientos, vencimientos] = await Promise.all([
+      const [ajustes, perfiles, ingresos, meses, correcciones] = await Promise.all([
+        cliente.from('ajustes_dinero').select('*'),
         cliente.from('perfiles_dinero').select('*'),
-        cliente.from('previstos_dinero').select('*'),
-        cliente.from('presupuesto_casa').select('*').order('orden').order('creado_en'),
-        cliente.from('movimientos_dinero').select('*').order('fecha').order('creado_en'),
-        cliente.from('vencimientos').select('nombre, fecha_renovacion, frecuencia_meses, importe, responsable_id'),
+        cliente.from('ingresos_mes').select('*'),
+        cliente.from('meses_dinero').select('*'),
+        cliente.from('correcciones_dinero').select('*').order('creado_en'),
       ])
       if (!vigente) return
-      const fallo = perfiles.error ?? previstos.error ?? presupuesto.error ?? movimientos.error ?? vencimientos.error
-      if (fallo) return setEstado({ estado: 'error', mensaje: mensajeDeError(fallo) })
-      const a = filaAjustes
-      const datos: DatosDinero = {
-        ajustes: {
-          hogar_id: String(a.hogar_id),
-          empieza: String(a.empieza),
-          meses_colchon: num(a.meses_colchon),
-          bolsa_comun: num(a.bolsa_comun),
-          reparto_casa: num(a.reparto_casa),
-          reparto_colchon: num(a.reparto_colchon),
-          reparto_comun: num(a.reparto_comun),
-          reparto_personal: num(a.reparto_personal),
-        } satisfies AjustesDinero,
-        personas: miembros.map((m) => ({ id: m.id, nombre: m.nombre_visible })),
-        perfiles: (perfiles.data as Record<string, unknown>[]).map(
-          (p): PerfilDinero => ({
-            miembro_id: String(p.miembro_id),
-            ahorros_iniciales: num(p.ahorros_iniciales),
-            porcentaje_personal: num(p.porcentaje_personal),
-            aportacion_invierno: p.aportacion_invierno === null ? null : num(p.aportacion_invierno),
-            meses_verano: ((p.meses_verano as number[] | null) ?? []).map(Number),
-          }),
-        ),
-        previstos: (previstos.data as Record<string, unknown>[]).map(
-          (p): PrevistoDinero => ({ miembro_id: String(p.miembro_id), mes: num(p.mes), ingresos: num(p.ingresos), gastos_trabajo: num(p.gastos_trabajo) }),
-        ),
-        presupuesto: (presupuesto.data as Record<string, unknown>[]).map(
-          (g): GastoPrevisto => ({
-            id: String(g.id),
-            nombre: String(g.nombre),
-            categoria: String(g.categoria),
-            importe: num(g.importe),
-            cada: g.cada as GastoPrevisto['cada'],
-            orden: num(g.orden),
-          }),
-        ),
-        movimientos: (movimientos.data as Record<string, unknown>[]).map(
-          (m): Movimiento => ({
-            id: String(m.id),
-            miembro_id: String(m.miembro_id),
-            tipo: m.tipo as Movimiento['tipo'],
-            categoria: (m.categoria as string | null) ?? null,
-            importe: num(m.importe),
-            fecha: String(m.fecha),
-            concepto: (m.concepto as string | null) ?? null,
-            extra: Boolean(m.extra),
-            reparto: (m.reparto as Movimiento['reparto']) ?? null,
-          }),
-        ),
-        renovaciones: (vencimientos.data as Record<string, unknown>[]).map(
-          (v): Renovacion => ({
-            nombre: String(v.nombre),
-            fecha_renovacion: String(v.fecha_renovacion),
-            frecuencia_meses: v.frecuencia_meses === null ? null : num(v.frecuencia_meses),
-            importe: v.importe === null ? null : num(v.importe),
-            responsable_id: (v.responsable_id as string | null) ?? null,
-          }),
-        ),
-      }
-      setEstado({ estado: 'listo', datos })
+      const fallo = ajustes.error ?? perfiles.error ?? ingresos.error ?? meses.error ?? correcciones.error
+      if (fallo) return setEstado(faltaLaTabla(fallo) ? { estado: 'falta-sql' } : { estado: 'error', mensaje: mensajeDeError(fallo) })
+      const a = (ajustes.data as Fila[])[0] as Fila | undefined
+      const delMes = (f: Fila): AjustesDelMes => ({ gasto_casa: num(f.gasto_casa), meses_colchon: num(f.meses_colchon), bolsa_comun: num(f.bolsa_comun) })
+      const empezado = Boolean(a && a.gasto_casa !== null && a.gasto_casa !== undefined)
+      setEstado({
+        estado: 'listo',
+        empezado,
+        existe: Boolean(a),
+        ahorrosDeAntes: Object.fromEntries((perfiles.data as Fila[]).map((p) => [String(p.miembro_id), num(p.ahorros_iniciales)])),
+        datos: {
+          ajustes: a ? { empieza: String(a.empieza), ...delMes(a) } : { empieza: '2000-01-01', gasto_casa: 0, meses_colchon: 3, bolsa_comun: 100 },
+          personas: miembros.map((m) => ({ id: m.id, nombre: m.nombre_visible })),
+          perfiles: (perfiles.data as Fila[]).map(
+            (p): PerfilDinero => ({
+              miembro_id: String(p.miembro_id),
+              porcentaje_reserva: num(p.porcentaje_reserva),
+              meses_verano: ((p.meses_verano as number[] | null) ?? []).map(Number),
+            }),
+          ),
+          ingresos: (ingresos.data as Fila[]).map(
+            (i): IngresoMes => ({ miembro_id: String(i.miembro_id), mes: mesDe(String(i.mes)), importe: num(i.importe), porcentaje_reserva: num(i.porcentaje_reserva) }),
+          ),
+          meses: Object.fromEntries((meses.data as Fila[]).map((m) => [mesDe(String(m.mes)), delMes(m)])),
+          correcciones: (correcciones.data as Fila[]).map(
+            (c): Correccion => ({
+              que: c.que as Correccion['que'],
+              miembro_id: (c.miembro_id as string | null) ?? null,
+              mes: mesDe(String(c.mes)),
+              antes: Boolean(c.antes),
+              importe: num(c.importe),
+            }),
+          ),
+        },
+      })
     })()
     return () => {
       vigente = false
     }
   }, [miembros, recarga])
 
-  const recargar = () => setRecarga((n) => n + 1)
-  if (errorMiembros) return { estado: 'error', mensaje: 'No se ha podido cargar la gente del hogar.', recargar }
-  return { ...estado, recargar }
+  if (errorMiembros) return { estado: 'error', mensaje: 'No se ha podido cargar la gente del hogar.' }
+  return estado
 }
 
-// Los gastos de casa típicos, para empezar (con importe 0: cada hogar pone el suyo).
-export const GASTOS_TIPICOS: { nombre: string; categoria: string; cada: GastoPrevisto['cada'] }[] = [
-  { nombre: 'Súper', categoria: 'super', cada: 'semana' },
-  { nombre: 'Luz', categoria: 'luz', cada: 'mes' },
-  { nombre: 'Agua', categoria: 'agua', cada: 'trimestre' },
-  { nombre: 'Internet', categoria: 'internet', cada: 'mes' },
-  { nombre: 'Móvil', categoria: 'movil', cada: 'mes' },
-  { nombre: 'Gasolina', categoria: 'gasolina', cada: 'mes' },
-  { nombre: 'Veterinario', categoria: 'veterinario', cada: 'trimestre' },
-  { nombre: 'Comida de la mascota', categoria: 'mascota', cada: 'mes' },
-]
+// Las cuentas hasta hoy. Si aún no han empezado (se empieza el mes que
+// viene), sale el primer mes, sin nada puesto.
+export function cuentasHastaHoy(datos: DatosDinero, hoy: string): { meses: CuentaMes[]; ahora: CuentaMes; esperando: boolean } {
+  const mes = mesDeLasCuentas(hoy)
+  const meses = calcularMeses(datos, mes)
+  const ahora = meses[meses.length - 1]
+  return { meses, ahora, esperando: ahora.mes > mes }
+}
 
-// «✨ Empezar las cuentas»: los ajustes del hogar (desde este mes), un
-// perfil y lo previsto (a 0) para cada persona, y los gastos típicos.
-export async function empezarCuentas(hogarId: string, miembroIds: string[], hoy: string): Promise<string | null> {
+// El primer mes que pagan estas cuentas: este, si acaba de empezar; si no,
+// el que viene (lo que ganasteis ya está en lo que tenéis ahorrado hoy).
+export function mesParaEmpezar(hoy: string): string {
+  return Number(hoy.slice(8, 10)) <= 10 ? mesDe(hoy) : sumarAlMes(mesDe(hoy), 1)
+}
+
+// Guarda lo que ganó cada persona un mes (solo lo que ha cambiado).
+export async function guardarIngresos(hogarId: string, mes: string, nuevos: { miembro_id: string; importe: number }[], yaEstaban: IngresoMes[]): Promise<string | null> {
   if (!supabase) return 'Sin conexión.'
-  const empieza = `${hoy.slice(0, 7)}-01`
-  const { error } = await supabase.from('ajustes_dinero').insert({ hogar_id: hogarId, empieza })
-  // Si otra persona de casa empezó a la vez, ya están: también vale.
-  if (error && error.code !== '23505') return faltaLaTabla(error) ? 'Falta ejecutar en Supabase el SQL del dinero (20261216100000_dinero.sql).' : mensajeDeError(error)
-  if (error) return null
-  const perfiles = await supabase.from('perfiles_dinero').upsert(
-    miembroIds.map((id) => ({ miembro_id: id, hogar_id: hogarId })),
-    { onConflict: 'miembro_id', ignoreDuplicates: true },
-  )
-  if (perfiles.error) return mensajeDeError(perfiles.error)
-  const previstos = await supabase.from('previstos_dinero').upsert(
-    miembroIds.flatMap((id) => Array.from({ length: 12 }, (_, i) => ({ miembro_id: id, mes: i + 1, hogar_id: hogarId }))),
-    { onConflict: 'miembro_id,mes', ignoreDuplicates: true },
-  )
-  if (previstos.error) return mensajeDeError(previstos.error)
-  const gastos = await supabase
-    .from('presupuesto_casa')
-    .insert(GASTOS_TIPICOS.map((g, i) => ({ hogar_id: hogarId, nombre: g.nombre, categoria: g.categoria, cada: g.cada, importe: 0, orden: i })))
-  if (gastos.error) return mensajeDeError(gastos.error)
+  const fecha = `${mes}-01`
+  for (const { miembro_id, importe } of nuevos) {
+    const anterior = yaEstaban.find((i) => i.miembro_id === miembro_id && i.mes === mes)
+    if (anterior?.importe === importe) continue
+    const cambiar = () => supabase!.from('ingresos_mes').update({ importe }).eq('miembro_id', miembro_id).eq('mes', fecha)
+    let { error } = anterior ? await cambiar() : await supabase.from('ingresos_mes').insert({ hogar_id: hogarId, miembro_id, mes: fecha, importe })
+    // La otra persona lo acaba de poner desde su móvil: se cambia.
+    if (error?.code === '23505') ({ error } = await cambiar())
+    if (error) return faltaLaTabla(error) ? FALTA_SQL : mensajeDeError(error)
+  }
   avisarDineroCambiado()
   return null
 }

@@ -24,7 +24,8 @@ const OTRAS: { valor: string; texto: string; dibujo: string; ruta: string }[] = 
 ]
 
 // Las direcciones donde se ve la barra de abajo en el móvil.
-const RAICES = PESTANAS.map((p) => p.ruta)
+// (#/dinero es la de Dinero con las cuentas abiertas: el aviso del día 1.)
+const RAICES = [...PESTANAS.map((p) => p.ruta), '/dinero']
 
 // En qué sección del menú estás (las fichas y formularios cuelgan de su pestaña).
 function seccionDe(ruta: string): string {

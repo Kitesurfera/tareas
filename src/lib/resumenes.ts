@@ -45,3 +45,15 @@ export function useResumenes(): Record<string, Resumen> {
     () => resumenes,
   )
 }
+
+export const EVENTO_ABRIR = 'abrir-desplegable'
+
+// Abre una sección y la lleva arriba de la pantalla.
+export function abrirDesplegable(id: string): void {
+  window.dispatchEvent(new CustomEvent(EVENTO_ABRIR, { detail: id }))
+  // Después de abrirla, para que se vea entera.
+  requestAnimationFrame(() => {
+    const movimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    document.getElementById(`seccion-${id}`)?.scrollIntoView({ behavior: movimiento, block: 'start' })
+  })
+}

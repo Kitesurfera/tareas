@@ -51,6 +51,10 @@ export function tocaAviso(a: AjustesAvisos, dia: string, hora: number, turno: Tu
   return a.tarde && esLaHora(a.hora_tarde, hora)
 }
 
+// El aviso del día 1 para hacer las cuentas: a la hora de su aviso diario.
+// Llega aunque sea uno de sus días sin aviso (es uno al mes), pero no en pausa.
+export const tocaDinero = (a: AjustesAvisos, dia: string, hora: number) => dia.endsWith('-01') && !enPausa(a, dia) && esLaHora(a.hora, hora)
+
 // El resumen del domingo: si no lo ha quitado y no está en pausa. (Los días
 // sin aviso son solo para el aviso diario.)
 export const tocaResumen = (a: AjustesAvisos, dia: string) => a.resumen_semanal && !enPausa(a, dia)
