@@ -3,6 +3,7 @@ import { ir, volver } from '../lib/ruta'
 import { useMascota } from '../lib/useMascota'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoMascota } from './FotoMascota'
+import { SeccionCartilla } from './SeccionCartilla'
 import { SeccionPeso } from './SeccionPeso'
 import { SeccionSalud } from './SeccionSalud'
 
@@ -82,6 +83,8 @@ export function PantallaFichaMascota({ id, miUserId }: Props) {
 
           <div className="contents lg:flex lg:flex-col lg:gap-6">
             <SeccionSalud mascotaId={mascota.id} miUserId={miUserId} nombreMascota={mascota.nombre} />
+
+            <SeccionCartilla hogarId={mascota.hogar_id} mascota={mascota} />
 
             <SeccionPeso
               mascotaId={mascota.id}

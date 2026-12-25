@@ -8,8 +8,6 @@ const LADO_MINIATURA = 260
 
 export type PaginaPdf = { archivo: File; miniatura: Blob }
 
-export const esPdf = (a: File) => a.type === 'application/pdf' || /\.pdf$/i.test(a.name)
-
 function comoFoto(lienzo: HTMLCanvasElement, calidad: number): Promise<Blob> {
   return new Promise((resolver, fallar) =>
     lienzo.toBlob((blob) => (blob ? resolver(blob) : fallar(new Error('No se ha podido preparar una página del PDF.'))), 'image/jpeg', calidad),

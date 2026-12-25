@@ -7,18 +7,19 @@ import { ir } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { avisarDineroCambiado, cuentasHastaHoy, FALTA_SQL, useDinero } from '../lib/useDinero'
 import { avisoError, botonPrincipal, botonSecundario } from './estilos'
+import { EfectivoDeCadaUna, HuchasDeCaprichos } from './HuchasDinero'
 import { IngresosDelMes } from './IngresosDelMes'
 import { Avatar, Desplegable } from './Piezas'
 
-// Uno de los tres números: grande, con su detalle debajo.
-function Numero({ dibujo, titulo, valor, frase, children }: { dibujo: string; titulo: string; valor: ReactNode; frase?: string | null; children?: ReactNode }) {
+// Uno de los números: grande, con su detalle debajo.
+function Numero({ dibujo, titulo, valor, frase, children }: { dibujo: string; titulo: string; valor?: ReactNode; frase?: string | null; children?: ReactNode }) {
   return (
     <section className="rounded-2xl bg-stone-50 p-4">
       <h3 className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="font-semibold text-stone-800">
           <span aria-hidden="true">{dibujo}</span> {titulo}
         </span>
-        <span className="shrink-0 font-redonda text-2xl font-extrabold text-vencimientos-tinta">{valor}</span>
+        {valor && <span className="shrink-0 font-redonda text-2xl font-extrabold text-vencimientos-tinta">{valor}</span>}
       </h3>
       {children}
       {frase && <p className="mt-2 text-sm text-stone-600">{frase}</p>}
@@ -26,8 +27,8 @@ function Numero({ dibujo, titulo, valor, frase, children }: { dibujo: string; ti
   )
 }
 
-// En la pestaña Dinero, arriba: lo que pone cada una en casa, el colchón y
-// los caprichos. «abrir»: al llegar desde el aviso del día 1.
+// En la pestaña Dinero, arriba: lo que pone cada una en casa, el colchón,
+// las huchas de caprichos y el efectivo. «abrir»: al llegar desde el aviso del día 1.
 export function SeccionDineroMes({ hogarId, abrir = false }: { hogarId: string; abrir?: boolean }) {
   const cuentas = useDinero()
   const hoy = hoyComoTexto()
@@ -73,7 +74,7 @@ export function SeccionDineroMes({ hogarId, abrir = false }: { hogarId: string; 
         )}
         {listo && ahora && (
           <>
-            {esperando ? <Esperando hogarId={hogarId} hoy={hoy} cuenta={ahora} /> : <ElMes key={ahora.mes} hogarId={hogarId} datos={listo} cuenta={ahora} />}
+            {esperando ? <Esperando hogarId={hogarId} hoy={hoy} datos={listo} cuenta={ahora} /> : <ElMes key={ahora.mes} hogarId={hogarId} datos={listo} cuenta={ahora} />}
             <button type="button" onClick={() => ir('/dinero/ajustes')} className="self-center rounded-full px-4 py-2 text-sm font-semibold text-stone-600 hover:bg-stone-100">
               ⚙️ Ajustes y resumen
             </button>
@@ -104,7 +105,7 @@ function Colchon({ cuenta }: { cuenta: CuentaMes }) {
 }
 
 // Todo listo, pero las cuentas empiezan el mes que viene.
-function Esperando({ hogarId, hoy, cuenta }: { hogarId: string; hoy: string; cuenta: CuentaMes }) {
+function Esperando({ hogarId, hoy, datos, cuenta }: { hogarId: string; hoy: string; datos: DatosDinero; cuenta: CuentaMes }) {
   const [error, setError] = useState<string | null>(null)
   async function empezarYa() {
     if (!supabase) return
@@ -118,11 +119,20 @@ function Esperando({ hogarId, hoy, cuenta }: { hogarId: string; hoy: string; cue
         Todo listo. El 1 de {nombreMes(sumarAlMes(cuenta.mes, 1))} ponéis lo que ganasteis en {nombreMes(cuenta.mes)}.
       </p>
       <Colchon cuenta={cuenta} />
+      <Efectivo hogarId={hogarId} datos={datos} cuenta={cuenta} />
       {error && <p role="alert" className={avisoError}>{error}</p>}
       <button type="button" onClick={empezarYa} className={botonSecundario}>
         Empezar ya con {nombreMes(hoy.slice(0, 7))}
       </button>
     </>
+  )
+}
+
+function Efectivo({ hogarId, datos, cuenta }: { hogarId: string; datos: DatosDinero; cuenta: CuentaMes }) {
+  return (
+    <Numero dibujo="💵" titulo="En efectivo">
+      <EfectivoDeCadaUna hogarId={hogarId} datos={datos} cuenta={cuenta} />
+    </Numero>
   )
 }
 
@@ -169,16 +179,10 @@ function ElMes({ hogarId, datos, cuenta }: { hogarId: string; datos: DatosDinero
         )}
       </Numero>
       <Colchon cuenta={cuenta} />
-      <Numero dibujo="🎈" titulo="Caprichos" valor={cuenta.completo ? dinero(cuenta.caprichos) : '—'} frase={fraseCaprichos(cuenta)}>
-        {cuenta.completo && cuenta.caprichos > 0 && (
-          <p className="mt-1 text-sm text-stone-600">
-            {cuenta.personas
-              .filter((p) => p.caprichos > 0)
-              .map((p) => `${p.nombre} pone ${dinero(p.caprichos)}`)
-              .join(' · ')}
-          </p>
-        )}
+      <Numero dibujo="🎈" titulo="Caprichos" frase={fraseCaprichos(cuenta)}>
+        <HuchasDeCaprichos hogarId={hogarId} datos={datos} cuenta={cuenta} />
       </Numero>
+      <Efectivo hogarId={hogarId} datos={datos} cuenta={cuenta} />
     </>
   )
 }

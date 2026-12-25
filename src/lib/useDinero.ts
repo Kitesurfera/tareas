@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { calcularMeses, mesDe, mesDeLasCuentas, sumarAlMes, type AjustesDelMes, type Correccion, type CuentaMes, type DatosDinero, type IngresoMes, type PerfilDinero } from './dinero'
+import { calcularMeses, mesDe, mesDeLasCuentas, sumarAlMes, type AjustesDelMes, type Correccion, type CuentaMes, type DatosDinero, type IngresoMes, type Movimiento, type PerfilDinero } from './dinero'
 import { mensajeDeError } from './errores'
+import { hoyComoTexto } from './fechas'
 import { supabase } from './supabase'
 import { useMiembros } from './useMiembros'
 
@@ -9,7 +10,7 @@ import { useMiembros } from './useMiembros'
 
 export const EVENTO_DINERO = 'dinero-cambiado'
 export const avisarDineroCambiado = () => window.dispatchEvent(new Event(EVENTO_DINERO))
-export const FALTA_SQL = 'Falta ejecutar en Supabase el SQL del dinero (20261224100000_dinero_simple.sql).'
+export const FALTA_SQL = 'Falta ejecutar en Supabase el SQL del dinero (20261225100000_caprichos_y_efectivo.sql).'
 
 export type EstadoDinero =
   | { estado: 'cargando' }
@@ -23,7 +24,7 @@ const num = (v: unknown) => (typeof v === 'number' ? v : Number(v ?? 0))
 
 // ¿El error es porque falta ejecutar el SQL (la tabla no existe)?
 function faltaLaTabla(error: { code?: string; message?: string } | null): boolean {
-  return Boolean(error && (error.code === '42P01' || error.code === '42703' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message ?? '')))
+  return Boolean(error && (error.code === '42P01' || error.code === '42703' || error.code === 'PGRST204' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message ?? '')))
 }
 
 export function useDinero(): EstadoDinero {
@@ -52,7 +53,7 @@ export function useDinero(): EstadoDinero {
     void (async () => {
       const [ajustes, perfiles, ingresos, meses, correcciones] = await Promise.all([
         cliente.from('ajustes_dinero').select('*'),
-        cliente.from('perfiles_dinero').select('*'),
+        cliente.from('perfiles_dinero').select('miembro_id, ahorros_iniciales, porcentaje_reserva, porcentaje_caprichos, meses_verano'),
         cliente.from('ingresos_mes').select('*'),
         cliente.from('meses_dinero').select('*'),
         cliente.from('correcciones_dinero').select('*').order('creado_en'),
@@ -60,6 +61,14 @@ export function useDinero(): EstadoDinero {
       if (!vigente) return
       const fallo = ajustes.error ?? perfiles.error ?? ingresos.error ?? meses.error ?? correcciones.error
       if (fallo) return setEstado(faltaLaTabla(fallo) ? { estado: 'falta-sql' } : { estado: 'error', mensaje: mensajeDeError(fallo) })
+      const correccion = (c: Fila): Correccion => ({
+        que: c.que as Correccion['que'],
+        miembro_id: (c.miembro_id as string | null) ?? null,
+        mes: mesDe(String(c.mes)),
+        antes: Boolean(c.antes),
+        importe: num(c.importe),
+        en_efectivo: Boolean(c.en_efectivo),
+      })
       const a = (ajustes.data as Fila[])[0] as Fila | undefined
       const delMes = (f: Fila): AjustesDelMes => ({ gasto_casa: num(f.gasto_casa), meses_colchon: num(f.meses_colchon), bolsa_comun: num(f.bolsa_comun) })
       const empezado = Boolean(a && a.gasto_casa !== null && a.gasto_casa !== undefined)
@@ -75,22 +84,25 @@ export function useDinero(): EstadoDinero {
             (p): PerfilDinero => ({
               miembro_id: String(p.miembro_id),
               porcentaje_reserva: num(p.porcentaje_reserva),
+              porcentaje_caprichos: num(p.porcentaje_caprichos),
               meses_verano: ((p.meses_verano as number[] | null) ?? []).map(Number),
             }),
           ),
           ingresos: (ingresos.data as Fila[]).map(
-            (i): IngresoMes => ({ miembro_id: String(i.miembro_id), mes: mesDe(String(i.mes)), importe: num(i.importe), porcentaje_reserva: num(i.porcentaje_reserva) }),
-          ),
-          meses: Object.fromEntries((meses.data as Fila[]).map((m) => [mesDe(String(m.mes)), delMes(m)])),
-          correcciones: (correcciones.data as Fila[]).map(
-            (c): Correccion => ({
-              que: c.que as Correccion['que'],
-              miembro_id: (c.miembro_id as string | null) ?? null,
-              mes: mesDe(String(c.mes)),
-              antes: Boolean(c.antes),
-              importe: num(c.importe),
+            (i): IngresoMes => ({
+              miembro_id: String(i.miembro_id),
+              mes: mesDe(String(i.mes)),
+              importe: num(i.importe),
+              porcentaje_reserva: num(i.porcentaje_reserva),
+              porcentaje_caprichos: num(i.porcentaje_caprichos),
             }),
           ),
+          meses: Object.fromEntries((meses.data as Fila[]).map((m) => [mesDe(String(m.mes)), delMes(m)])),
+          correcciones: (correcciones.data as Fila[]).map(correccion),
+          movimientos: (correcciones.data as Fila[])
+            .filter((c) => c.movimiento)
+            .map((c): Movimiento => ({ ...correccion(c), id: String(c.id), fecha: String(c.creado_en) }))
+            .reverse(),
         },
       })
     })()
@@ -116,6 +128,29 @@ export function cuentasHastaHoy(datos: DatosDinero, hoy: string): { meses: Cuent
 // el que viene (lo que ganasteis ya está en lo que tenéis ahorrado hoy).
 export function mesParaEmpezar(hoy: string): string {
   return Number(hoy.slice(8, 10)) <= 10 ? mesDe(hoy) : sumarAlMes(mesDe(hoy), 1)
+}
+
+// «He gastado», «Entra» o «Sale»: un movimiento de una hucha o del efectivo.
+export async function apuntarMovimiento(
+  hogarId: string,
+  cuenta: CuentaMes,
+  m: Pick<Correccion, 'que' | 'miembro_id' | 'importe' | 'en_efectivo'>,
+): Promise<string | null> {
+  if (!supabase) return 'Sin conexión.'
+  // En el mes de las cuentas de ahora (como las correcciones de los ajustes).
+  const mes = `${mesDeLasCuentas(hoyComoTexto())}-01`
+  const { error } = await supabase.from('correcciones_dinero').insert({ hogar_id: hogarId, ...m, mes, antes: !cuenta.completo, movimiento: true })
+  if (error) return faltaLaTabla(error) ? FALTA_SQL : mensajeDeError(error)
+  avisarDineroCambiado()
+  return null
+}
+
+export async function quitarMovimiento(id: string): Promise<string | null> {
+  if (!supabase) return 'Sin conexión.'
+  const { error } = await supabase.from('correcciones_dinero').delete().eq('id', id)
+  if (error) return mensajeDeError(error)
+  avisarDineroCambiado()
+  return null
 }
 
 // Guarda lo que ganó cada persona un mes (solo lo que ha cambiado).
