@@ -732,6 +732,10 @@ export const TEXTO_HUMEDAD: Record<Humedad, string> = {
   baja: 'Prefiere el ambiente seco: no hace falta pulverizarla.',
 }
 
+// Lo mismo en dos palabras, para el «de un vistazo» de la ficha.
+export const LUZ_CORTA: Record<Luz, string> = { sol: 'Sol directo', mucha: 'Mucha luz', media: 'Luz, sin sol', poca: 'Poca luz' }
+export const HUMEDAD_CORTA: Record<Humedad, string> = { alta: 'Alta', media: 'Normal', baja: 'Baja' }
+
 export function textoMinima(minima: number): string {
   if (minima >= 10) return `Por debajo de ${minima} °C lo pasa mal.`
   if (minima >= 0) return `Aguanta hasta unos ${minima} °C, pero no las heladas.`
