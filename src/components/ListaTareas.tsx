@@ -1,6 +1,7 @@
 import type { AccionesTarea } from '../lib/useAccionesTarea'
 import type { Nombres } from '../lib/useNombres'
-import { esAutomatica, type Tarea } from '../lib/tipos'
+import { reemplazar } from '../lib/ruta'
+import { esAutomatica, esDeCasa, type Tarea } from '../lib/tipos'
 import { ConfirmarHecho } from './ConfirmarHecho'
 import { FilaTarea } from './FilaTarea'
 import { Confeti } from './Piezas'
@@ -49,6 +50,49 @@ export function ListaTareas({ tareas, acciones, nombres, dibujoDe }: Props) {
       ))}
     </ul>
   )
+}
+
+// Lo mismo, pero sin mezclar: primero las tareas y aparte, con su título, las
+// rutinas y las plantas de Casa.
+export function ListaPorApartado({ tareas, irACasa = false, ...resto }: Props & { irACasa?: boolean }) {
+  const deCasa = tareas.filter(esDeCasa)
+  const otras = tareas.filter((t) => !esDeCasa(t))
+  const titulo = 'text-sm font-bold text-stone-700'
+  return (
+    <>
+      {otras.length > 0 && (
+        <div className="mt-3">
+          {deCasa.length > 0 && (
+            <h4 className={titulo}>
+              <span aria-hidden="true">📝</span> Tareas
+            </h4>
+          )}
+          <ListaTareas tareas={otras} {...resto} />
+        </div>
+      )}
+      {deCasa.length > 0 && (
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className={titulo}>
+              <span aria-hidden="true">{deCasa.some((t) => t.rutina_id) ? '🧹' : '🪴'}</span> {nombreDeCasa(deCasa)}
+            </h4>
+            {irACasa && (
+              <button type="button" onClick={() => reemplazar('/casa')} className="text-sm font-semibold text-casa-tinta">
+                Ir a Casa ›
+              </button>
+            )}
+          </div>
+          <ListaTareas tareas={deCasa} {...resto} />
+        </div>
+      )}
+    </>
+  )
+}
+
+function nombreDeCasa(tareas: Tarea[]): string {
+  const rutinas = tareas.some((t) => t.rutina_id)
+  const plantas = tareas.some((t) => t.cuidado_id)
+  return rutinas && plantas ? 'Rutinas y plantas' : plantas ? 'Plantas' : 'Rutinas de casa'
 }
 
 const FRASES_DE_HECHO = ['¡Hecho!', '¡Una menos!', '¡Bien hecho!', '¡Genial!', '¡Listo!']

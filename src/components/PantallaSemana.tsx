@@ -19,7 +19,7 @@ import { useMiembros } from '../lib/useMiembros'
 import { useNombres, type Nombres } from '../lib/useNombres'
 import { agrupar, diaMes, periodosSinNadie, textoPeriodo, textoPersonas, useViajes } from '../lib/viajes'
 import { avisoError } from './estilos'
-import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
+import { AvisoRecienHecha, ListaPorApartado } from './ListaTareas'
 import { FilaPrevista } from './FilaPrevista'
 import { Etiqueta, TituloSeccion } from './Piezas'
 import type { AccionesTarea } from '../lib/useAccionesTarea'
@@ -107,7 +107,7 @@ function TarjetaDia({
 
       {dia.tareas.length > 0 && (
         <div className="mt-1">
-          <ListaTareas tareas={dia.tareas} acciones={acciones} nombres={nombres} />
+          <ListaPorApartado tareas={dia.tareas} acciones={acciones} nombres={nombres} />
         </div>
       )}
 
@@ -251,7 +251,7 @@ export function PantallaSemana({ miUserId }: { miUserId: string }) {
                 color="coral"
               />
               <div className="mt-1">
-                <ListaTareas tareas={semana.antes} acciones={acciones} nombres={nombres} />
+                <ListaPorApartado tareas={semana.antes} acciones={acciones} nombres={nombres} />
               </div>
             </section>
           )}

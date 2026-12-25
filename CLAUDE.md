@@ -244,6 +244,7 @@ Una app web (que se instala en el móvil como PWA) para que una pareja o un hoga
   - **En el ordenador** se ve todo junto: cada sección es un **`Desplegable`** (título, resumen y flecha; cada navegador recuerda cómo la dejaste, `desplegable:<id>`) y arriba está **`BarraAtajos`** (un botón por sección, con «Plegar todo» / «Abrir todo»; en el Inicio no hace falta).
   - `Desplegable` sabe solo cómo tiene que verse (`useModoSeccion`): tarjeta que se pliega, sección de la baldosa elegida (sin repetir el título) o escondida.
   - En **Tareas**, los grupos se pliegan: de entrada, abierto lo atrasado y los próximos 7 días; «Más adelante» y «Sin fecha», cerrados. «+ Nueva tarea» está en la cabecera.
+  - **Las rutinas y las plantas no se mezclan con las tareas** (`esDeCasa`): se ven y se marcan en Casa; en Tareas solo hay un acceso abajo («Rutinas y plantas, en Casa · 2 para hoy»). Donde sale todo junto (Próximo, el día del calendario, La semana y «Hechas») van en su propio grupo, con su título (`ListaPorApartado`). Una tarea a mano de tipo «Casa» (llamar al fontanero) sí es una tarea.
   - En Planes, «Todos» enseña las categorías plegadas si hay más de 6 planes.
 
 ## Fuera del alcance por ahora

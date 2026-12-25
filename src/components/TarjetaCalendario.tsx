@@ -26,7 +26,7 @@ import { useNombres } from '../lib/useNombres'
 import { diaMes } from '../lib/viajes'
 import { avisoError, estiloChip } from './estilos'
 import { FilaPrevista } from './FilaPrevista'
-import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
+import { AvisoRecienHecha, ListaPorApartado } from './ListaTareas'
 import { usePublicarResumen } from '../lib/resumenes'
 import { useEsOrdenador } from '../lib/secciones'
 import { Desplegable, Etiqueta } from './Piezas'
@@ -341,7 +341,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
           </div>
 
           {atrasadas > 0 && (
-            <button type="button" onClick={() => ir('/tareas')} className="self-start text-sm font-semibold text-red-700">
+            <button type="button" onClick={() => ir('/semana')} className="self-start text-sm font-semibold text-red-700">
               ⏰ {atrasadas === 1 ? '1 atrasada' : `${atrasadas} atrasadas`} de antes ›
             </button>
           )}
@@ -438,7 +438,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
               </ul>
             )}
             {reales.length > 0 && (
-              <ListaTareas
+              <ListaPorApartado
                 tareas={reales.map((c) => c.o.tarea)}
                 acciones={acciones}
                 nombres={nombres}

@@ -3,11 +3,11 @@ import { mensajeDeError } from '../lib/errores'
 import { diasHasta, hoyComoTexto, sumarDias } from '../lib/fechas'
 import { ir } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
-import type { Tarea } from '../lib/tipos'
+import { esDeCasa, type Tarea } from '../lib/tipos'
 import { useAccionesTarea } from '../lib/useAccionesTarea'
 import { useNombres } from '../lib/useNombres'
 import { avisoError } from './estilos'
-import { AvisoRecienHecha, ListaTareas } from './ListaTareas'
+import { AvisoRecienHecha, ListaPorApartado } from './ListaTareas'
 import { usePublicarResumen } from '../lib/resumenes'
 import { Desplegable, Vacio } from './Piezas'
 import { BotonHoyNoPuedo } from './HoyNoPuedo'
@@ -17,7 +17,9 @@ type Props = {
 }
 
 const DIAS = 30
-const MAXIMO_EN_INICIO = 5
+// Cuántas se ven de cada: tareas, y rutinas y plantas de casa (cada una en su grupo).
+const MAXIMO_TAREAS = 4
+const MAXIMO_DE_CASA = 3
 
 // Tarjeta principal del inicio: lo que vence en los próximos 30 días
 // (y lo atrasado), ordenado por fecha y con quién se encarga.
@@ -58,7 +60,12 @@ export function TarjetaProximo({ miUserId }: Props) {
   const limite = sumarDias(hoyComoTexto(), DIAS)
   // Las fechas «2026-11-21» se pueden comparar como texto.
   const proximas = pendientes?.filter((t) => t.fecha_limite && t.fecha_limite <= limite) ?? []
-  const visibles = proximas.slice(0, MAXIMO_EN_INICIO)
+  const visibles = [
+    ...proximas.filter((t) => !esDeCasa(t)).slice(0, MAXIMO_TAREAS),
+    ...proximas.filter(esDeCasa).slice(0, MAXIMO_DE_CASA),
+  ]
+  // «Ver todas» lleva a la pestaña Tareas, donde no están las de Casa.
+  const enTareas = pendientes?.filter((t) => !esDeCasa(t)).length ?? 0
   const atrasadas = proximas.filter((t) => t.fecha_limite && diasHasta(t.fecha_limite) < 0).length
   // Cuenta también lo que cubres de quien está de viaje.
   const tuyas = proximas.filter((t) => nombres.esMia(t.responsable_id, t.fecha_limite)).length
@@ -106,9 +113,7 @@ export function TarjetaProximo({ miUserId }: Props) {
       )}
 
       {visibles.length > 0 && (
-        <div className="mt-1">
-          <ListaTareas tareas={visibles} acciones={acciones} nombres={nombres} />
-        </div>
+        <ListaPorApartado tareas={visibles} acciones={acciones} nombres={nombres} irACasa />
       )}
 
       {proximas.length > visibles.length && (
@@ -123,7 +128,7 @@ export function TarjetaProximo({ miUserId }: Props) {
           onClick={() => ir('/tareas')}
           className="rounded-full px-3 py-2.5 text-sm font-semibold bg-marca-suave/70 text-marca ring-1 ring-marca/15 active:scale-[0.98]"
         >
-          Ver todas{pendientes && pendientes.length > 0 ? ` (${pendientes.length})` : ''}
+          Ver tareas{enTareas > 0 ? ` (${enTareas})` : ''}
         </button>
         <button
           type="button"

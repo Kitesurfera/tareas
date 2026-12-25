@@ -69,7 +69,7 @@ export async function GET(request: Request): Promise<Response> {
         titulo: atrasada ? `${t.titulo} (atrasada desde el ${fechaCorta(t.fecha)})` : t.titulo,
         fecha: atrasada ? hoy : t.fecha,
         descripcion: 'Desde la app Tareas. Márcala como hecha en la app.',
-        url: `${app}/#/tareas`,
+        url: `${app}/#/`,
       }
     }),
     ...datos.planes.map((p) => ({
