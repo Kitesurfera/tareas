@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from '../lib/errores'
+import { esperarCuidado } from '../lib/plantas'
 import { cuandoToca, diasHasta, hoyComoTexto } from '../lib/fechas'
 import { enlacesDeFotos } from '../lib/fotos'
 import { conocerPlanta, estacionDe, infoEstacion, riegoSugerido, textoRiego } from '../lib/libroBotanico'
@@ -12,6 +13,7 @@ import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoPlanta } from './FotoPlanta'
 import { BotonHecho, Desplegable, Encargada, Vacio } from './Piezas'
+import { TierraHumeda } from './TierraHumeda'
 
 type Fila = {
   planta: Planta
@@ -101,6 +103,18 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
     setEnviando(false)
     if (error) return setError(mensajeDeError(error))
     setMarcando(null)
+    setRecarga((n) => n + 1)
+  }
+
+  // 💧 La tierra aún está húmeda: se deja para dentro de unos días.
+  async function esperar(cuidado: Cuidado, dias: number) {
+    setEnviando(true)
+    setError(null)
+    const fallo = await esperarCuidado(cuidado.id, dias)
+    setEnviando(false)
+    if (fallo) return setError(fallo)
+    setMarcando(null)
+    setMensaje(`👌 Os lo recordaremos en ${dias} días.`)
     setRecarga((n) => n + 1)
   }
 
@@ -267,7 +281,9 @@ export function SeccionPlantas({ nombres }: { nombres: Nombres }) {
                     enviando={enviando}
                     onConfirmar={(fecha) => confirmarHecho(proximo.tarea, fecha)}
                     onCancelar={() => setMarcando(null)}
-                  />
+                  >
+                    <TierraHumeda cuidado={proximo.cuidado} enviando={enviando} onEsperar={(dias) => esperar(proximo.cuidado, dias)} />
+                  </ConfirmarHecho>
                 )}
               </li>
             )

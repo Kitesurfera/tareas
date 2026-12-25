@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { hoyComoTexto } from '../lib/fechas'
 import { campo } from './estilos'
 
@@ -6,10 +6,12 @@ type Props = {
   enviando: boolean
   onConfirmar: (fecha: string) => void
   onCancelar: () => void
+  // Otra salida, debajo de los botones («la tierra aún está húmeda»).
+  children?: ReactNode
 }
 
 // Recuadro «¿Cuándo se hizo?» con fecha (hoy por defecto) y botones.
-export function ConfirmarHecho({ enviando, onConfirmar, onCancelar }: Props) {
+export function ConfirmarHecho({ enviando, onConfirmar, onCancelar, children }: Props) {
   const [fecha, setFecha] = useState(hoyComoTexto())
   return (
     <div className="mt-3 flex flex-col gap-3 rounded-xl bg-stone-50 p-3">
@@ -41,6 +43,7 @@ export function ConfirmarHecho({ enviando, onConfirmar, onCancelar }: Props) {
           {enviando ? 'Guardando…' : 'Confirmar'}
         </button>
       </div>
+      {children}
     </div>
   )
 }

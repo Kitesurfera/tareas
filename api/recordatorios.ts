@@ -1,8 +1,8 @@
 // Avisos diarios: Vercel llama a esta función cada hora, de 6:00 a 23:00
 // en España (ver «crons» en vercel.json), y a cada móvil le manda:
 // - el aviso diario, a la hora que eligió su dueña (8:00 si no eligió
-//   nada): lo que le toca hoy o va atrasado, los planes y las fechas
-//   especiales del día;
+//   nada): sus rutinas de casa de hoy, por su nombre, cuántas tareas tiene,
+//   y los planes y las fechas especiales del día (avisoDiario.ts);
 // - el de la tarde, si lo pidió: lo que le queda de hoy;
 // - el día 1, el de las cuentas (💶), si aún no ha puesto lo que ganó.
 // Nada si es uno de sus días sin aviso o los tiene en pausa (⏰ Avisos a
@@ -16,41 +16,24 @@
 // (ultimo_envio), del último de la tarde (ultimo_aviso_tarde) y del último
 // de las cuentas (ultimo_aviso_dinero).
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ahoraEnEspana, avisoDelDinero, enviar, supabaseServidor, textoResumen, type Aviso } from './_lib/avisos.js'
+import { ahoraEnEspana, avisoDelDinero, enviar, supabaseServidor, type Aviso } from './_lib/avisos.js'
+import { avisoDelDia, type LoDelDia } from './_lib/avisoDiario.js'
 import { ajustesPorMovil, tocaAviso, tocaDinero, type Turno } from './_lib/horarios.js'
 
-type Fila = { aviso_id: string; endpoint: string; p256dh: string; auth: string; titulos: string[]; total: number }
+type Fila = LoDelDia & { aviso_id: string; endpoint: string; p256dh: string; auth: string }
 type Cuentas = { moviles: number; enviados: number; borrados: number; fallidos: number; error?: boolean }
 
-const TURNOS: Record<Turno | 'dinero', { funcion: string; columna: string; aviso: (fila: Fila, dia: string) => Aviso }> = {
-  manana: {
-    funcion: 'recordatorios_del_dia',
-    columna: 'ultimo_envio',
-    aviso: (fila, dia) => ({
-      title: fila.total === 1 ? 'Hoy toca' : `Hoy tocan ${fila.total} cosas`,
-      body: textoResumen(fila.titulos, fila.total),
-      url: '/',
-      tag: `resumen-${dia}`,
-    }),
-  },
-  tarde: {
-    funcion: 'pendientes_de_la_tarde',
-    columna: 'ultimo_aviso_tarde',
-    aviso: (fila, dia) => ({
-      title: fila.total === 1 ? '🌙 Aún te queda algo de hoy' : `🌙 Aún te quedan ${fila.total} cosas de hoy`,
-      body: textoResumen(fila.titulos, fila.total),
-      url: '/',
-      tag: `tarde-${dia}`,
-    }),
-  },
+const TURNOS: Record<Turno | 'dinero', { funcion: string; opciones?: { tarde: boolean }; columna: string; aviso: (fila: Fila, dia: string) => Aviso }> = {
+  manana: { funcion: 'aviso_del_dia', opciones: { tarde: false }, columna: 'ultimo_envio', aviso: (fila, dia) => avisoDelDia(fila, dia, 'manana') },
+  tarde: { funcion: 'aviso_del_dia', opciones: { tarde: true }, columna: 'ultimo_aviso_tarde', aviso: (fila, dia) => avisoDelDia(fila, dia, 'tarde') },
   dinero: { funcion: 'aviso_de_las_cuentas', columna: 'ultimo_aviso_dinero', aviso: (_, dia) => avisoDelDinero(dia) },
 }
 
 async function mandar(supabase: SupabaseClient, turno: Turno | 'dinero', dia: string, moviles: Set<string>): Promise<Cuentas> {
   const cuentas: Cuentas = { moviles: moviles.size, enviados: 0, borrados: 0, fallidos: 0 }
   if (moviles.size === 0) return cuentas
-  const { funcion, columna, aviso } = TURNOS[turno]
-  const { data, error } = await supabase.rpc(funcion, { dia })
+  const { funcion, opciones, columna, aviso } = TURNOS[turno]
+  const { data, error } = await supabase.rpc(funcion, { dia, ...opciones })
   if (error) {
     console.error(`Error al preparar los avisos (${turno})`, error.code)
     return { ...cuentas, error: true }

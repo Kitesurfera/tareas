@@ -24,7 +24,7 @@ import {
   type Consejo,
   type Ficha,
 } from '../lib/libroBotanico'
-import { buscarFichaConIA } from '../lib/plantas'
+import { buscarFichaConIA, esperarCuidado } from '../lib/plantas'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { infoCuidado, nombreDeCuidado, type Cuidado, type Planta, type Tarea } from '../lib/tipos'
@@ -35,6 +35,7 @@ import { ConfirmarHecho } from './ConfirmarHecho'
 import { avisoError, botonPrincipal, botonSecundario } from './estilos'
 import { FotoPlanta } from './FotoPlanta'
 import { BotonHecho, Desplegable, Etiqueta, TituloSeccion } from './Piezas'
+import { TierraHumeda } from './TierraHumeda'
 
 type Props = {
   id: string
@@ -105,6 +106,18 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
     if (error) return setError(mensajeDeError(error))
     setMarcando(null)
     setMensaje(`¡Apuntado! ${nombreDeCuidado(cuidado)} ya tiene su próxima fecha.`)
+    setRecarga((n) => n + 1)
+  }
+
+  // 💧 La tierra aún está húmeda: se deja para dentro de unos días.
+  async function esperar(cuidado: Cuidado, dias: number) {
+    setEnviando(true)
+    setError(null)
+    const fallo = await esperarCuidado(cuidado.id, dias)
+    setEnviando(false)
+    if (fallo) return setError(fallo)
+    setMarcando(null)
+    setMensaje(`👌 Os lo recordaremos en ${dias} días.`)
     setRecarga((n) => n + 1)
   }
 
@@ -213,7 +226,9 @@ export function PantallaFichaPlanta({ id, miUserId }: Props) {
                             enviando={enviando}
                             onConfirmar={(fecha) => confirmarHecho(cuidado, pendiente, fecha)}
                             onCancelar={() => setMarcando(null)}
-                          />
+                          >
+                            <TierraHumeda cuidado={cuidado} enviando={enviando} onEsperar={(dias) => esperar(cuidado, dias)} />
+                          </ConfirmarHecho>
                         )}
                       </li>
                     )

@@ -115,11 +115,3 @@ export function ahoraEnEspana(): { dia: string; hora: number } {
   const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
   return { dia: `${valor('year')}-${valor('month')}-${valor('day')}`, hora: Number(valor('hour')) }
 }
-
-// «Sacar la basura», «Sacar la basura y Comprar regalo», «A, B y 3 más»…
-export function textoResumen(titulos: string[], total: number): string {
-  if (total <= 1) return titulos[0] ?? ''
-  if (total === 2) return `${titulos[0]} y ${titulos[1]}`
-  const mostrados = titulos.slice(0, 2)
-  return `${mostrados.join(', ')} y ${total - mostrados.length} más`
-}
