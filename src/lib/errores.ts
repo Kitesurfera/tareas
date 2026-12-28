@@ -30,6 +30,8 @@ const MENSAJES_PROPIOS = [
   'La nota es demasiado larga',
   'No encontramos ese encargo',
   'Escribe una nota',
+  'Esa foto no es de este encargo',
+  'No encontramos ese acceso',
   // «🙋 Hoy no puedo»
   'Pídeselo a otra persona',
   'Elige al menos una tarea',

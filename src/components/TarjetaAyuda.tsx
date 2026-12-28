@@ -1,14 +1,17 @@
 import { estadoAcceso, useAccesos, useNotasEncargo } from '../lib/accesos'
 import { hoyComoTexto, sumarDias } from '../lib/fechas'
+import { useEnlacesDeFotos } from '../lib/fotos'
 import { ir } from '../lib/ruta'
 import { diaMes } from '../lib/viajes'
 import { usePublicarResumen } from '../lib/resumenes'
 import { Desplegable } from './Piezas'
+import { FotoDeNota } from './PrepararEncargos'
 
 // En el inicio: quién os ayuda ahora (acceso temporal) y sus últimas notas.
 export function TarjetaAyuda() {
   const { accesos } = useAccesos()
   const { notas } = useNotasEncargo(3)
+  const fotos = useEnlacesDeFotos((notas ?? []).map((n) => n.foto_ruta))
   const activos = (accesos ?? []).filter((a) => estadoAcceso(a) === 'activo')
   // Notas de los últimos 7 días (comparando días «2026-11-22» como texto).
   const haceUnaSemana = sumarDias(hoyComoTexto(), -7)
@@ -46,6 +49,7 @@ export function TarjetaAyuda() {
                 {n.tarea_titulo && ` · al hacer «${n.tarea_titulo}»`}
               </span>
               <span className="block whitespace-pre-line text-stone-800">{n.texto}</span>
+              <FotoDeNota nota={n} enlaces={fotos} />
             </li>
           ))}
         </ul>

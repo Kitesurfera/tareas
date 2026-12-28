@@ -6,16 +6,19 @@ import {
   useAccesos,
   useNotasEncargo,
   type Acceso,
+  type NotaEncargo,
 } from '../lib/accesos'
 import { compartir } from '../lib/compartir'
 import { mensajeDeError } from '../lib/errores'
 import { cuandoToca, diasHasta, hoyComoTexto, sumarDias } from '../lib/fechas'
+import { borrarFoto, useEnlacesDeFotos } from '../lib/fotos'
 import { ir, reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { CATEGORIAS, esAutomatica, nombreDeCuidado, type Categoria, type Tarea, type TipoCuidado } from '../lib/tipos'
 import { useMascotasDelHogar } from '../lib/useMascotasDelHogar'
 import { diaMes } from '../lib/viajes'
 import { avisoError, botonPrincipal, botonSecundario, campo, estiloChip } from './estilos'
+import { FotoDeNota, GuiaDeLaCasa, PlantasPorCompletar } from './PrepararEncargos'
 
 const DIAS_MAXIMOS = 92
 
@@ -81,7 +84,12 @@ function BotonCompartir({ acceso, nombreHogar, principal }: { acceso: Acceso; no
 export function PantallaAccesos({ nombreHogar }: Props) {
   const { accesos, error, recargar } = useAccesos()
   const { notas, recargar: recargarNotas } = useNotasEncargo(30)
+  const fotosNotas = useEnlacesDeFotos((notas ?? []).map((n) => n.foto_ruta))
   const [fallo, setFallo] = useState<string | null>(null)
+  // ¿Alguien que aún os ayuda (o va a ayudaros) se encarga de plantas?
+  const conPlantas = (accesos ?? []).some(
+    (a) => estadoAcceso(a) !== 'terminado' && (a.categorias.includes('plantas') || (a.cuidados ?? []).length > 0),
+  )
 
   async function quitar(acceso: Acceso) {
     if (!supabase) return
@@ -91,11 +99,12 @@ export function PantallaAccesos({ nombreHogar }: Props) {
     recargar()
   }
 
-  async function borrarNota(id: string) {
+  async function borrarNota(nota: NotaEncargo) {
     if (!supabase) return
-    if (!window.confirm('¿Borrar esta nota?')) return
-    const { error } = await supabase.from('notas_encargo').delete().eq('id', id)
+    if (!window.confirm(nota.foto_ruta ? '¿Borrar esta nota y su foto?' : '¿Borrar esta nota?')) return
+    const { error } = await supabase.from('notas_encargo').delete().eq('id', nota.id)
     if (error) return setFallo(mensajeDeError(error))
+    if (nota.foto_ruta) await borrarFoto(nota.foto_ruta)
     recargarNotas()
   }
 
@@ -109,8 +118,8 @@ export function PantallaAccesos({ nombreHogar }: Props) {
       <section className="rounded-2xl bg-marca-suave p-5 text-sm text-stone-800">
         <p>
           Para quien os eche una mano unos días (cuidar a la mascota, regar…). <strong>Solo ve las tareas
-          que elijáis</strong> y la ficha de esas mascotas, puede marcarlas como hechas y dejaros notas.
-          No ve nada más del hogar.
+          que elijáis</strong>, la ficha y la foto de esas mascotas y plantas, y la guía de la casa. Puede
+          marcarlas como hechas y dejaros notas y fotos. No ve nada más del hogar.
         </p>
         <p className="mt-2">Entra con su cuenta de Google desde un enlace que solo vale para esa persona.</p>
       </section>
@@ -155,6 +164,15 @@ export function PantallaAccesos({ nombreHogar }: Props) {
                   <span aria-hidden="true" className="text-stone-400">›</span>
                 </button>
                 <div className="mt-3 flex flex-wrap items-start gap-2 pl-9">
+                  {!terminado && (
+                    <button
+                      type="button"
+                      onClick={() => ir(`/accesos/${acceso.id}/ver`)}
+                      className="rounded-full bg-marca-suave/70 px-3 py-1.5 text-sm font-semibold text-marca ring-1 ring-marca/15 active:scale-[0.98]"
+                    >
+                      👀 Ver lo que ve
+                    </button>
+                  )}
                   {!terminado && <BotonCompartir acceso={acceso} nombreHogar={nombreHogar} />}
                   <button
                     type="button"
@@ -170,6 +188,9 @@ export function PantallaAccesos({ nombreHogar }: Props) {
         </ul>
       )}
 
+      {conPlantas && <PlantasPorCompletar />}
+      <GuiaDeLaCasa />
+
       {notas && notas.length > 0 && (
         <section className="tarjeta">
           <h2 className="font-semibold">📝 Notas de quien os ayuda</h2>
@@ -183,10 +204,11 @@ export function PantallaAccesos({ nombreHogar }: Props) {
                     {nota.tarea_titulo && ` · al hacer «${nota.tarea_titulo}»`}
                   </span>
                   <span className="block whitespace-pre-line">{nota.texto}</span>
+                  <FotoDeNota nota={nota} enlaces={fotosNotas} />
                 </span>
                 <button
                   type="button"
-                  onClick={() => borrarNota(nota.id)}
+                  onClick={() => borrarNota(nota)}
                   aria-label="Borrar nota"
                   className="shrink-0 text-sm text-stone-400"
                 >
@@ -373,6 +395,9 @@ export function FormularioAcceso({ hogarId, nombreHogar, id }: PropsFormulario) 
             Google entró. Si no es quien esperabas, quita el acceso y crea otro.
           </p>
           <BotonCompartir acceso={creado} nombreHogar={nombreHogar} principal />
+          <button type="button" onClick={() => reemplazar(`/accesos/${creado.id}/ver`)} className={botonSecundario}>
+            👀 Ver lo que verá
+          </button>
         </section>
         <button type="button" onClick={() => reemplazar('/accesos')} className={botonSecundario}>
           Volver a los accesos

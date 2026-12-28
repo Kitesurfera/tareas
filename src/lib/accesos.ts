@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { hoyComoTexto } from './fechas'
 import { supabase } from './supabase'
-import type { Categoria, Tarea } from './tipos'
+import type { Categoria, Mascota, Planta, Tarea, TipoCuidado } from './tipos'
 
 // ---------------------------------------------------------------------
 // Lado del hogar: los accesos que damos y las notas que nos dejan
@@ -30,6 +30,8 @@ export type NotaEncargo = {
   autora: string
   tarea_titulo: string | null
   texto: string
+  // La foto que mandó con la nota (en el almacén privado del hogar).
+  foto_ruta?: string | null
   creado_en: string
 }
 
@@ -69,7 +71,7 @@ export function useNotasEncargo(cuantas = 30) {
     let vigente = true
     supabase
       .from('notas_encargo')
-      .select('id, autora, tarea_titulo, texto, creado_en')
+      .select('*')
       .order('creado_en', { ascending: false })
       .limit(cuantas)
       .then(({ data }) => {
@@ -123,20 +125,33 @@ export type EncargoTarea = {
   fecha_limite: string | null
   categoria: Categoria
   mascota: string | null
+  mascota_id: string | null
   planta: string | null
+  planta_id: string | null
+  // Si es el cuidado de una planta, cuál (riego, abono…).
+  cuidado: TipoCuidado | null
   notas: string | null
+}
+
+export type EncargoMascota = Pick<Mascota, 'id' | 'nombre' | 'especie' | 'raza' | 'fecha_nacimiento' | 'foto_ruta' | 'notas'>
+
+export type EncargoPlanta = Pick<Planta, 'id' | 'nombre' | 'tipo' | 'ubicacion' | 'foto_ruta' | 'ficha' | 'notas'> & {
+  ultimo_riego: string | null
 }
 
 export type Encargo = {
   id: string
+  hogar_id: string
   hogar: string
   nombre: string
   desde: string
   hasta: string
   activo: boolean
+  // 📖 La guía de la casa (si la han escrito).
+  guia: string | null
   tareas: EncargoTarea[]
-  mascotas: { nombre: string; especie: string; raza: string | null; fecha_nacimiento: string | null; notas: string | null }[]
-  plantas: { nombre: string; tipo: string | null; ubicacion: string | null; notas: string | null }[]
+  mascotas: EncargoMascota[]
+  plantas: EncargoPlanta[]
   hechas: { titulo: string; completada_en: string }[]
 }
 

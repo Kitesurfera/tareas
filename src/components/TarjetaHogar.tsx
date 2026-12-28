@@ -3,6 +3,7 @@ import { mensajeDeError } from '../lib/errores'
 import { supabase } from '../lib/supabase'
 import type { Hogar } from '../lib/tipos'
 import { useMiembros } from '../lib/useMiembros'
+import { vaciarFotosDelHogar } from '../lib/fotos'
 import { vaciarAlmacenDelHogar } from '../lib/documentos'
 import { Avatar, TituloSeccion } from './Piezas'
 
@@ -109,9 +110,7 @@ export function TarjetaHogar({ hogar, miUserId, onSalir, titulo }: Props) {
     // Si eres la última, primero borramos las fotos del almacén: la base de
     // datos borra el resto, pero los archivos se quitan desde aquí.
     if (ultima) {
-      const { data } = await supabase.storage.from('mascotas').list(hogar.id, { limit: 1000 })
-      const rutas = (data ?? []).map((archivo) => `${hogar.id}/${archivo.name}`)
-      if (rutas.length > 0) await supabase.storage.from('mascotas').remove(rutas)
+      await vaciarFotosDelHogar(hogar.id)
       await vaciarAlmacenDelHogar(hogar.id)
     }
     const { error } = await supabase.rpc('salir_del_hogar')

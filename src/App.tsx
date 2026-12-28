@@ -41,6 +41,7 @@ import { PantallaTareas } from './components/PantallaTareas'
 import { PantallaEditarTarea, PantallaNuevaTarea } from './components/FormularioTarea'
 import { PantallaAccesos, FormularioAcceso } from './components/PantallaAccesos'
 import { PantallaEncargos } from './components/PantallaEncargos'
+import { PantallaVistaPrevia } from './components/PantallaVistaPrevia'
 import { TarjetaAyuda } from './components/TarjetaAyuda'
 import { PantallaLeerCartilla } from './components/PantallaLeerCartilla'
 import { PantallaPlanes } from './components/PantallaPlanes'
@@ -269,6 +270,7 @@ function App() {
           errorEnlace={errorEnlace}
           recargar={recargarEncargos}
           soloEncargos
+          detalle={ruta.startsWith('/encargos/') ? ruta.split('/').slice(2) : []}
           onCrearHogar={() => {
             setQuiereCrearHogar(true)
             reemplazar('/')
@@ -323,6 +325,7 @@ function App() {
     //   #/vencimientos/<id>/editar
     //   #/viajes                             → modo viaje
     //   #/accesos · #/accesos/nuevo · #/accesos/<id>/editar → acceso temporal
+    //   #/accesos/<id>/ver(/planta/<id>)     → «👀 Ver lo que ve» quien ayuda
     //   #/encargos                           → lo que te han encargado en otro hogar
     //   #/viajes/nuevo · #/viajes/<grupo>/editar
     const partes = ruta.split('/').filter(Boolean)
@@ -363,6 +366,9 @@ function App() {
     if (partes[0] === 'accesos' && partes[1] === 'nuevo') {
       return <FormularioAcceso hogarId={yo.hogar.id} nombreHogar={yo.hogar.nombre} />
     }
+    if (partes[0] === 'accesos' && partes[1] && partes[2] === 'ver') {
+      return <PantallaVistaPrevia key={partes[1]} id={partes[1]} detalle={partes.slice(3)} />
+    }
     if (partes[0] === 'accesos' && partes[1] && partes[2] === 'editar') {
       return <FormularioAcceso key={partes[1]} hogarId={yo.hogar.id} nombreHogar={yo.hogar.nombre} id={partes[1]} />
     }
@@ -373,6 +379,7 @@ function App() {
           errorEnlace={errorEnlace}
           recargar={recargarEncargos}
           soloEncargos={false}
+          detalle={partes.slice(1)}
         />
       )
     }
