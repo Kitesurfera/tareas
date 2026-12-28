@@ -21,6 +21,7 @@ import { avisoError, botonPrincipal, botonSecundario, campo, estiloChip } from '
 import { FotoDeNota, GuiaDeLaCasa, PlantasPorCompletar } from './PrepararEncargos'
 
 const DIAS_MAXIMOS = 92
+const NOTAS_A_LA_VISTA = 3
 
 type Props = {
   nombreHogar: string
@@ -85,6 +86,7 @@ export function PantallaAccesos({ nombreHogar }: Props) {
   const { accesos, error, recargar } = useAccesos()
   const { notas, recargar: recargarNotas } = useNotasEncargo(30)
   const fotosNotas = useEnlacesDeFotos((notas ?? []).map((n) => n.foto_ruta))
+  const [todasLasNotas, setTodasLasNotas] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   // ¿Alguien que aún os ayuda (o va a ayudaros) se encarga de plantas?
   const conPlantas = (accesos ?? []).some(
@@ -114,6 +116,40 @@ export function PantallaAccesos({ nombreHogar }: Props) {
         ← Ajustes
       </button>
       <h1 className="text-2xl font-extrabold text-marca">🔑 Acceso temporal</h1>
+
+      {notas && notas.length > 0 && (
+        <section className="tarjeta">
+          <h2 className="font-semibold">📝 Notas de quien os ayuda</h2>
+          <ul className="mt-2 divide-y divide-stone-100">
+            {(todasLasNotas ? notas : notas.slice(0, NOTAS_A_LA_VISTA)).map((nota) => (
+              <li key={nota.id} className="flex items-start gap-3 py-3">
+                <span className="flex-1">
+                  <span className="block text-sm text-stone-500">
+                    {nota.autora} ·{' '}
+                    {new Date(nota.creado_en).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
+                    {nota.tarea_titulo && ` · al hacer «${nota.tarea_titulo}»`}
+                  </span>
+                  <span className="block whitespace-pre-line">{nota.texto}</span>
+                  <FotoDeNota nota={nota} enlaces={fotosNotas} />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => borrarNota(nota)}
+                  aria-label="Borrar nota"
+                  className="shrink-0 text-sm text-stone-400"
+                >
+                  Borrar
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!todasLasNotas && notas.length > NOTAS_A_LA_VISTA && (
+            <button type="button" onClick={() => setTodasLasNotas(true)} className="mt-1 min-h-11 text-sm font-semibold text-marca">
+              Ver las {notas.length} notas
+            </button>
+          )}
+        </section>
+      )}
 
       <section className="rounded-2xl bg-marca-suave p-5 text-sm text-stone-800">
         <p>
@@ -190,35 +226,6 @@ export function PantallaAccesos({ nombreHogar }: Props) {
 
       {conPlantas && <PlantasPorCompletar />}
       <GuiaDeLaCasa />
-
-      {notas && notas.length > 0 && (
-        <section className="tarjeta">
-          <h2 className="font-semibold">📝 Notas de quien os ayuda</h2>
-          <ul className="mt-2 divide-y divide-stone-100">
-            {notas.map((nota) => (
-              <li key={nota.id} className="flex items-start gap-3 py-3">
-                <span className="flex-1">
-                  <span className="block text-sm text-stone-500">
-                    {nota.autora} ·{' '}
-                    {new Date(nota.creado_en).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
-                    {nota.tarea_titulo && ` · al hacer «${nota.tarea_titulo}»`}
-                  </span>
-                  <span className="block whitespace-pre-line">{nota.texto}</span>
-                  <FotoDeNota nota={nota} enlaces={fotosNotas} />
-                </span>
-                <button
-                  type="button"
-                  onClick={() => borrarNota(nota)}
-                  aria-label="Borrar nota"
-                  className="shrink-0 text-sm text-stone-400"
-                >
-                  Borrar
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </main>
   )
 }

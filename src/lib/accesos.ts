@@ -82,6 +82,15 @@ export function useNotasEncargo(cuantas = 30) {
     }
   }, [cuantas, recarga])
 
+  // Al volver a la app (por ejemplo, al tocar el aviso de una nota nueva).
+  useEffect(() => {
+    const mirar = () => {
+      if (document.visibilityState === 'visible') setRecarga((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', mirar)
+    return () => document.removeEventListener('visibilitychange', mirar)
+  }, [])
+
   return { notas, recargar: () => setRecarga((n) => n + 1) }
 }
 
@@ -153,6 +162,26 @@ export type Encargo = {
   mascotas: EncargoMascota[]
   plantas: EncargoPlanta[]
   hechas: { titulo: string; completada_en: string }[]
+}
+
+// Después de dejar una nota: el aviso al móvil de la gente de la casa. Si
+// falla no pasa nada, la nota ya está guardada y la verán en la app.
+export async function avisarDeMiNota(): Promise<void> {
+  if (!supabase) return
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (!token) return
+    await fetch('/api/aviso-ayuda', {
+      method: 'POST',
+      // Que salga aunque se cierre la app nada más mandar la nota.
+      keepalive: true,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notas: true }),
+    })
+  } catch {
+    // Sin conexión.
+  }
 }
 
 // Quien abre el enlace (…/?encargo=CODIGO) todavía no ha entrado con

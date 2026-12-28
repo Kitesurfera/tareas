@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { avisarDeMiNota } from '../lib/accesos'
 import { mensajeDeError } from '../lib/errores'
 import { mandarFoto, prepararFoto, type FotoElegida } from '../lib/fotos'
 import { supabase } from '../lib/supabase'
@@ -86,6 +87,7 @@ export function NotaSuelta({
     const { error } = await supabase.rpc('nota_para_el_hogar', { acceso_id: encargo.id, texto: cuerpo, foto: subida.ruta })
     setEnviando(false)
     if (error) return setEstado({ ok: false, texto: mensajeDeError(error) })
+    void avisarDeMiNota()
     setTexto('')
     setFoto(null)
     setEstado({ ok: true, texto: '✅ Enviada. La verán en la app.' })
