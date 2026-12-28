@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Encargo, EncargoMascota, EncargoPlanta, EncargoTarea } from '../lib/accesos'
+import { avisarDeMiNota, type Encargo, type EncargoMascota, type EncargoPlanta, type EncargoTarea } from '../lib/accesos'
 import { buscarFicha, leerSitio, repartirEncargo, trozosDeLaGuia, type GrupoEncargo } from '../lib/encargos'
 import { mensajeDeError } from '../lib/errores'
 import { cuandoToca, diasHasta, edad, fechaCorta, hoyComoTexto, leerFecha } from '../lib/fechas'
@@ -409,6 +409,7 @@ function MarcarHecho({ encargo, tarea, soloMirar, onHecho, onCancelar }: Pick<Co
     })
     setEnviando(false)
     if (error) return setError(mensajeDeError(error))
+    if (nota.trim() || subida.ruta) void avisarDeMiNota()
     onHecho()
   }
 

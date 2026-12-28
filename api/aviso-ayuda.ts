@@ -3,10 +3,13 @@
 //   («Ana no llega hoy: ¿te encargas de 3 cosas?»).
 // - Quien CONTESTA lo llama justo después de contestar: avisa a quien pidió
 //   («💚 Bea se encarga»).
+// - Quien AYUDA con un acceso temporal lo llama con { notas: true } después de
+//   dejar una nota: avisa a la gente de la casa (api/_lib/notas.ts).
 // Cada aviso se manda una sola vez (la base de datos apunta cuándo). Si la
 // llamada no toca (otra persona, ya avisado, aún sin contestar…), no hace
 // nada. En el registro, solo números.
 import { enviar, supabaseServidor, type Aviso, type Movil } from './_lib/avisos.js'
+import { avisarDeNotas } from './_lib/notas.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const error = (mensaje: string, status: number) => Response.json({ error: mensaje }, { status })
@@ -31,7 +34,12 @@ export async function POST(request: Request): Promise<Response> {
   const { data: usuario, error: errorUsuario } = await supabase.auth.getUser(token)
   if (errorUsuario || !usuario.user) return error('Tu sesión no es válida. Vuelve a entrar.', 401)
 
-  const cuerpo = (await request.json().catch(() => ({}))) as { peticion?: unknown }
+  const cuerpo = (await request.json().catch(() => ({}))) as { peticion?: unknown; notas?: unknown }
+  // Quien ayuda no es del hogar: la base de datos solo da las notas de sus accesos.
+  if (cuerpo?.notas === true) {
+    const resultado = await avisarDeNotas(supabase, usuario.user.id)
+    return resultado.error ? error('No se ha podido mandar el aviso.', 500) : Response.json({ avisados: resultado.avisados })
+  }
   if (typeof cuerpo.peticion !== 'string' || !UUID.test(cuerpo.peticion)) return error('Falta la petición.', 400)
 
   const { data: yo } = await supabase.from('miembros').select('id, hogar_id').eq('user_id', usuario.user.id).maybeSingle()
