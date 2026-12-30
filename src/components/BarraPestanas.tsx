@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { BotonCabeza } from './CajaCabeza'
+import { BotonCalculadora } from './RepartirGasto'
 import { ir, reemplazar } from '../lib/ruta'
 
 export type Pestana = 'inicio' | 'tareas' | 'casa' | 'planes' | 'vencimientos'
@@ -153,6 +154,8 @@ export function Marco({ ruta, hogar, hogarId, miUserId, nombre, conEncargos, chi
       <div className="md:pl-52 lg:pl-64">{children}</div>
 
       {/* 🧠 Vaciar la cabeza: en todas las pestañas. */}
+      {/* La calculadora de gastos, encima del 🧠: solo en Dinero. */}
+      {enPestana && seccion === 'vencimientos' && <BotonCalculadora />}
       {enPestana && <BotonCabeza hogarId={hogarId} miUserId={miUserId} nombre={nombre} />}
 
       {enPestana && (

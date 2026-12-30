@@ -189,6 +189,22 @@ export function repartir(total: number, pesos: number[]): number[] {
   return partes
 }
 
+// Repartir un gasto puntual con la misma regla que la casa: cada una pone
+// según lo que ganó (menos lo que apartó para el invierno):
+//   lo que pone = gasto × lo suyo ÷ la suma de lo de todas
+// Va al céntimo, y la suma siempre da el gasto exacto. Si nadie ganó nada, a
+// partes iguales.
+export type ParteDelGasto = { id: string; nombre: string; base: number; porcentaje: number; pone: number }
+export function repartirGasto(total: number, personas: { id: string; nombre: string; base: number }[]): ParteDelGasto[] {
+  const suma = personas.reduce((s, p) => s + p.base, 0)
+  const pesos = personas.map((p) => (suma > 0 ? p.base : 1))
+  const entre = pesos.reduce((a, b) => a + b, 0)
+  // En céntimos enteros. Los pesos se agrandan para que nunca hagan de tope:
+  // un gasto puntual puede ser mayor que lo que se ganó ese mes.
+  const partes = repartir(Math.round(total * 100), pesos.map((p) => p * 1e6))
+  return personas.map((p, i) => ({ ...p, porcentaje: (pesos[i] / entre) * 100, pone: partes[i] / 100 }))
+}
+
 // Cuántos meses quedan, contando este, hasta el verano siguiente.
 function mesesDeInvierno(mes: string, verano: number[]): number {
   let n = 0
