@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { segunPais } from '../lib/pais'
 import { aPropuesta, cargarDatosAcciones, desdePropuesta, SIN_GUARDAR, type Borrador, type DatosAcciones } from '../lib/acciones'
 import { buscarEnCasa, despertarAsistente, preguntarAlAsistente, responder, type Antes, type Pregunta, type Respuesta } from '../lib/asistente'
 import { contextoDelHogar, guardarPropuesta, soltar, type ContextoHogar } from '../lib/bandeja'
@@ -23,7 +24,7 @@ function escucharAlAbrir(): boolean {
   }
 }
 
-const EJEMPLOS = ['¿Qué me toca hoy?', 'Ya he sacado la basura', 'Recuérdame pagar el IBI el lunes', 'Leche, pilas y pan', '¿Cuándo fue la última vez que cambiamos las sábanas?', 'Pagar el alquiler el 1 de cada mes', '¿Dónde está la póliza del coche?']
+const ejemplos = () => ['¿Qué me toca hoy?', 'Ya he sacado la basura', segunPais('Recuérdame pagar el IBI el lunes', 'Recordame pagar el ABL el lunes'), 'Leche, pilas y pan', '¿Cuándo fue la última vez que cambiamos las sábanas?', 'Pagar el alquiler el 1 de cada mes', '¿Dónde está la póliza del coche?']
 
 type Resultado = {
   dicho: string
@@ -271,7 +272,7 @@ export function Asistente({ hogarId, miUserId, nombre, enBandeja, onCerrar }: { 
         <div className="flex flex-col gap-2">
           <p className="text-xs font-semibold text-stone-500">Prueba con…</p>
           <div className="flex flex-wrap gap-1.5">
-            {EJEMPLOS.map((e) => (
+            {ejemplos().map((e) => (
               <button key={e} type="button" onClick={() => void hacer(e)} className="rounded-full bg-white px-3 py-1.5 text-sm text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50">
                 {e}
               </button>

@@ -1,6 +1,7 @@
 import { parecido } from './acciones'
 import type { ContextoHogar, Propuesta } from './bandeja'
-import { cuandoToca, diasHasta, euros, fechaCorta, hoyComoTexto, proximaRenovacion, sumarDias } from './fechas'
+import { dibujoDinero } from './pais'
+import { cuandoToca, diasHasta, enMoneda, fechaCorta, hoyComoTexto, proximaRenovacion, sumarDias } from './fechas'
 import { cuandoFalta, proximasFechas, TIPOS_FECHA, type FechaEspecial } from './regalos'
 import { supabase } from './supabase'
 
@@ -248,9 +249,9 @@ export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<R
       const suscripciones = lista.filter((v) => v.tipo === 'suscripcion').reduce((s, v) => s + alMes(v), 0)
       const seguros = lista.filter((v) => v.tipo === 'seguro').reduce((s, v) => s + alMes(v) * 12, 0)
       return {
-        dibujo: '💶',
-        titulo: `Suscripciones: ${euros(suscripciones)} al mes · Seguros: ${euros(seguros)} al año`,
-        filas: lista.filter((v) => v.importe).map((v) => ({ texto: `${v.tipo === 'seguro' ? '📑' : '💳'} ${v.nombre}`, detalle: `${euros(v.importe!)} ${v.frecuencia_meses === 1 ? 'al mes' : v.frecuencia_meses === 12 ? 'al año' : v.frecuencia_meses ? `cada ${v.frecuencia_meses} meses` : 'una vez'}` })),
+        dibujo: dibujoDinero(),
+        titulo: `Suscripciones: ${enMoneda(suscripciones)} al mes · Seguros: ${enMoneda(seguros)} al año`,
+        filas: lista.filter((v) => v.importe).map((v) => ({ texto: `${v.tipo === 'seguro' ? '📑' : '💳'} ${v.nombre}`, detalle: `${enMoneda(v.importe!)} ${v.frecuencia_meses === 1 ? 'al mes' : v.frecuencia_meses === 12 ? 'al año' : v.frecuencia_meses ? `cada ${v.frecuencia_meses} meses` : 'una vez'}` })),
         vacio: 'No tenéis seguros ni suscripciones con importe.',
         enlace: { texto: 'Ver Dinero ›', ruta: '/vencimientos' },
       }

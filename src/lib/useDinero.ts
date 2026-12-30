@@ -4,6 +4,7 @@ import { mensajeDeError } from './errores'
 import { hoyComoTexto } from './fechas'
 import { supabase } from './supabase'
 import { useMiembros } from './useMiembros'
+import { segunPais } from './pais'
 
 // Los datos del dinero del hogar (gracias a RLS, solo los vuestros).
 // Cuando algo cambia en otra pantalla, se avisa con el evento «dinero-cambiado».
@@ -78,7 +79,7 @@ export function useDinero(): EstadoDinero {
         existe: Boolean(a),
         ahorrosDeAntes: Object.fromEntries((perfiles.data as Fila[]).map((p) => [String(p.miembro_id), num(p.ahorros_iniciales)])),
         datos: {
-          ajustes: a ? { empieza: String(a.empieza), ...delMes(a) } : { empieza: '2000-01-01', gasto_casa: 0, meses_colchon: 3, bolsa_comun: 100 },
+          ajustes: a ? { empieza: String(a.empieza), ...delMes(a) } : { empieza: '2000-01-01', gasto_casa: 0, meses_colchon: 3, bolsa_comun: segunPais(100, 0) },
           personas: miembros.map((m) => ({ id: m.id, nombre: m.nombre_visible })),
           perfiles: (perfiles.data as Fila[]).map(
             (p): PerfilDinero => ({

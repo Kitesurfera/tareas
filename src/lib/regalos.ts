@@ -1,3 +1,4 @@
+import { dinero } from './dinero'
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from './errores'
 import { leerFecha } from './fechas'
@@ -133,8 +134,7 @@ export function proximasFechas(fechas: FechaEspecial[], hoy: string): { fecha: F
 }
 
 // «25 €», «12,50 €»
-export const euros = (precio: number) =>
-  precio.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(precio) ? 0 : 2 })
+export const textoPrecio = dinero
 
 // ---------------------------------------------------------------------
 // Cargar y cambiar

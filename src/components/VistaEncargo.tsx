@@ -335,7 +335,7 @@ function FilaEncargo({ tarea, encargo, fotos, base, soloMirar, onHecho, conSitio
   const donde = conSitio ? planta?.ubicacion && `📍 ${planta.ubicacion}` : sitio.detalle && `📍 ${sitio.detalle}`
   const dias = tarea.fecha_limite ? diasHasta(tarea.fecha_limite) : 0
   const ficha = !sinFicha && (planta ? `/planta/${planta.id}` : mascota ? `/mascota/${mascota.id}` : null)
-  const notas = tarea.notas || tarea.descripcion || (tarea.cuidado === 'riego' && planta ? conocerPlanta(planta)?.ficha.comoRegar : null)
+  const notas = tarea.notas || tarea.descripcion || (tarea.cuidado === 'riego' && planta ? conocerPlanta(planta, encargo.pais ?? 'ES')?.ficha.comoRegar : null)
 
   const texto = (
     <span className="min-w-0 flex-1">
@@ -497,9 +497,11 @@ function NotasDeLaCasa({ notas }: { notas: string | null }) {
 
 function FichaDePlanta({ planta, ...comun }: Comun & { planta: EncargoPlanta }) {
   const hoy = hoyComoTexto()
-  const ficha = conocerPlanta(planta)?.ficha
-  const estacion = infoEstacion(estacionDe(hoy))
-  const consejos = ficha ? consejosDeAhora(ficha, hoy, planta.ubicacion) : null
+  // Con las estaciones de esa casa, no las de quien ayuda.
+  const pais = comun.encargo.pais ?? 'ES'
+  const ficha = conocerPlanta(planta, pais)?.ficha
+  const estacion = infoEstacion(estacionDe(hoy, pais))
+  const consejos = ficha ? consejosDeAhora(ficha, hoy, planta.ubicacion, pais) : null
   const avisos = consejos ? [...consejos.estacion, ...consejos.sitio].filter((c) => c.aviso) : []
   return (
     <MarcoFicha base={comun.base} titulo={planta.nombre} subtitulo={planta.tipo && planta.tipo !== planta.nombre ? planta.tipo : undefined}>

@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { dibujoDinero, palabras } from '../lib/pais'
 import { mensajeDeError } from '../lib/errores'
 import {
   cuandoToca,
   diasHasta,
-  euros,
+  enMoneda,
   fechaCorta,
   periodoCorto,
   proximaRenovacion,
@@ -31,7 +32,7 @@ type Props = {
 }
 
 const BALDOSAS: Seccion[] = [
-  { id: 'dinero-mes', dibujo: '💶', texto: 'Este mes' },
+  { id: 'dinero-mes', get dibujo() { return dibujoDinero() }, texto: 'Este mes' },
   { id: 'venc-seguros', dibujo: '🛡️', texto: 'Seguros' },
   { id: 'venc-suscripciones', dibujo: '🔁', texto: 'Suscripciones' },
   { id: 'venc-documentos', dibujo: '📂', texto: 'Documentos' },
@@ -43,7 +44,7 @@ const SECCIONES: { tipo: TipoVencimiento; id: string; titulo: string; dibujo: st
     id: 'venc-seguros',
     titulo: 'Seguros',
     dibujo: '🛡️',
-    vacio: 'Coche, casa, salud, mascota… Apunta cuándo vence cada póliza.',
+    get vacio() { return `${palabras().coche}, casa, salud, mascota… Apunta cuándo vence cada póliza.` },
     boton: '+ Añadir seguro',
   },
   {
@@ -102,7 +103,7 @@ export function PantallaVencimientos({ miUserId, hogarId, abrirCuentas }: Props)
   return (
     <Secciones pestana="dinero" secciones={BALDOSAS} abrir={abrirCuentas ? 'dinero-mes' : undefined}>
       <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:gap-5 lg:px-10 lg:py-10">
-        <CabeceraPestana color="vencimientos" titulo="Dinero" subtitulo="Las cuentas de casa, seguros, suscripciones y papeles." dibujo="💶" />
+        <CabeceraPestana color="vencimientos" titulo="Dinero" subtitulo="Las cuentas de casa, seguros, suscripciones y papeles." dibujo={dibujoDinero()} />
         <Baldosas color="vencimientos" etiqueta="Secciones de Dinero" />
 
         <SeccionDineroMes hogarId={hogarId} abrir={abrirCuentas} />
@@ -136,7 +137,7 @@ export function PantallaVencimientos({ miUserId, hogarId, abrirCuentas }: Props)
                                 <span className="font-medium">{v.nombre}</span>
                                 {v.importe !== null && (
                                   <span className="shrink-0 text-sm font-semibold text-stone-700">
-                                    {euros(v.importe)}
+                                    {enMoneda(v.importe)}
                                     {periodoCorto(v.frecuencia_meses)}
                                   </span>
                                 )}
@@ -213,7 +214,7 @@ function SeccionVencimientos({
   const resumen = siguiente
     ? [
         `${siguiente.nombre}: ${cuandoToca(siguiente.proxima).toLowerCase()}`,
-        total > 0 && (seccion.tipo === 'seguro' ? `${euros(total * 12)} al año` : `${euros(total)} al mes`),
+        total > 0 && (seccion.tipo === 'seguro' ? `${enMoneda(total * 12)} al año` : `${enMoneda(total)} al mes`),
       ]
         .filter(Boolean)
         .join(' · ')

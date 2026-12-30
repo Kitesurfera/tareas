@@ -3,6 +3,7 @@ import { mensajeDeError } from './errores'
 import { normalizar } from './importarPlanes'
 import { supabase } from './supabase'
 import type { Miembro } from './tipos'
+import { paisActual, type Pais } from './pais'
 
 // «🍿 Para ver»: vuestra lista de películas y series (tablas para_ver,
 // ganas_para_ver y ajustes_ver), el sorteo «¿Qué vemos?» y lo que se le
@@ -290,9 +291,12 @@ export async function pedirAlServidor<T>(cuerpo: Record<string, unknown>): Promi
   return datos
 }
 
-// Las plataformas de España (se piden una vez por visita).
+// Las plataformas de vuestro país (se piden una vez por visita).
 let plataformasGuardadas: Promise<PlataformaTmdb[]> | null = null
-export function plataformasDeEspana(): Promise<PlataformaTmdb[]> {
+let guardadasDe: Pais | null = null
+export function plataformasDelPais(): Promise<PlataformaTmdb[]> {
+  if (guardadasDe !== paisActual()) plataformasGuardadas = null
+  guardadasDe = paisActual()
   plataformasGuardadas ??= pedirAlServidor<{ plataformas: PlataformaTmdb[] }>({ accion: 'plataformas' })
     .then((d) => d.plataformas)
     .catch((e: unknown) => {
@@ -311,7 +315,7 @@ export function useNombresDeNuestrasPlataformas(ids: number[]): string[] {
     if (!clave) return
     let vigente = true
     const elegidas = clave.split(',').map(Number)
-    plataformasDeEspana()
+    plataformasDelPais()
       .then((todas) => vigente && setNombres(todas.filter((p) => elegidas.includes(p.id)).map((p) => p.nombre)))
       .catch(() => undefined)
     return () => {

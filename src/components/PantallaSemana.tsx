@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SUAVE } from '../lib/colores'
-import { euros, hoyComoTexto, sumarDias } from '../lib/fechas'
+import { enMoneda, hoyComoTexto, sumarDias } from '../lib/fechas'
 import { infoCategoria as infoCategoriaPlan } from '../lib/planes'
 import { ir, volver } from '../lib/ruta'
 import {
@@ -85,7 +85,7 @@ function TarjetaDia({
                 Se renueva <strong>{vencimiento.nombre}</strong>
               </span>
               {vencimiento.importe !== null && vencimiento.importe > 0 && (
-                <span className="shrink-0 font-semibold">{euros(vencimiento.importe)}</span>
+                <span className="shrink-0 font-semibold">{enMoneda(vencimiento.importe)}</span>
               )}
             </button>
           ))}
@@ -214,7 +214,7 @@ export function PantallaSemana({ miUserId }: { miUserId: string }) {
               {renovaciones.length > 0 && (
                 <Etiqueta className={SUAVE.vencimientos}>
                   💳 {plural(renovaciones.length, 'renovación', 'renovaciones')}
-                  {importe > 0 && ` · ${euros(importe)}`}
+                  {importe > 0 && ` · ${enMoneda(importe)}`}
                 </Etiqueta>
               )}
               {documentos > 0 && (

@@ -7,7 +7,7 @@ import {
   guardarPlataformas,
   imagenTmdb,
   pedirAlServidor,
-  plataformasDeEspana,
+  plataformasDelPais,
   useParaVer,
   type DatosParaVer,
   type PlataformaTmdb,
@@ -39,7 +39,7 @@ export function PantallaSugerenciasVer({ hogarId, miUserId, tipo: tipoInicial }:
 
   useEffect(() => {
     let vigente = true
-    plataformasDeEspana()
+    plataformasDelPais()
       .then((lista) => vigente && setPlataformas(lista))
       .catch((e: unknown) => vigente && setErrorPlataformas(e instanceof Error ? e.message : 'No se han podido cargar.'))
     return () => {

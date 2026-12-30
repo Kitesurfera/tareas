@@ -11,7 +11,7 @@ import {
   type Plan,
   type Precio,
 } from '../lib/planes'
-import { GRUPOS, SUGERIDAS, sugeridaParaPlan, type Plantilla } from '../lib/plantillas'
+import { GRUPOS, sugeridas, sugeridaParaPlan, type Plantilla } from '../lib/plantillas'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { avisoError, botonPrincipal, campo, estiloChip } from './estilos'
@@ -225,7 +225,7 @@ function Formulario({ hogarId, categorias, plan, vuestras }: { hogarId: string; 
               )}
               {GRUPOS.filter((g) => g.id !== 'vuestras').map((g) => (
                 <optgroup key={g.id} label={g.titulo}>
-                  {SUGERIDAS.filter((s) => s.grupo === g.id).map((s) => (
+                  {sugeridas().filter((s) => s.grupo === g.id).map((s) => (
                     <option key={s.clave} value={s.clave}>
                       {s.dibujo} {s.nombre}
                     </option>

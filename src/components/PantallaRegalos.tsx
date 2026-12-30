@@ -1,4 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { comoTexto, leerImporte, MAX_IMPORTE } from '../lib/dinero'
+import { moneda, segunPais } from '../lib/pais'
 import { hoyComoTexto } from '../lib/fechas'
 import {
   MESES,
@@ -9,7 +11,7 @@ import {
   cuandoFalta,
   cuantosAnios,
   diaYMes,
-  euros,
+  textoPrecio,
   guardar,
   proximasFechas,
   quienRecordado,
@@ -672,7 +674,7 @@ function DatosCosa({ cosa, prioridad }: { cosa: Cosa; prioridad?: 1 | 2 | 3 }) {
             <span aria-hidden="true">{p.dibujo}</span> {p.texto}
           </Etiqueta>
         )}
-        {cosa.precio !== null && <Etiqueta className="bg-stone-100 text-stone-600">{euros(cosa.precio)}</Etiqueta>}
+        {cosa.precio !== null && <Etiqueta className="bg-stone-100 text-stone-600">{textoPrecio(cosa.precio)}</Etiqueta>}
         {cosa.enlace && (
           <a href={cosa.enlace} target="_blank" rel="noopener noreferrer" className="font-semibold text-marca underline">
             Ver dónde ↗
@@ -788,7 +790,7 @@ function FormularioCosa({
 }) {
   const [titulo, setTitulo] = useState(cosa?.titulo ?? '')
   const [enlace, setEnlace] = useState(cosa?.enlace ?? '')
-  const [precio, setPrecio] = useState(cosa?.precio !== null && cosa?.precio !== undefined ? String(cosa.precio).replace('.', ',') : '')
+  const [precio, setPrecio] = useState(cosa?.precio !== null && cosa?.precio !== undefined ? comoTexto(Number(cosa.precio)) : '')
   const [notas, setNotas] = useState(cosa?.notas ?? '')
   const [prioridad, setPrioridad] = useState<1 | 2 | 3>(cosa?.prioridad ?? 1)
   const [guardando, setGuardando] = useState(false)
@@ -798,14 +800,14 @@ function FormularioCosa({
     evento.preventDefault()
     const enlaceLimpio = enlace.trim()
     if (enlaceLimpio && !/^https?:\/\//i.test(enlaceLimpio)) return setError('El enlace tiene que empezar por https://')
-    const numero = Number(precio.replace(',', '.'))
-    if (precio.trim() && (!Number.isFinite(numero) || numero < 0 || numero >= 1_000_000)) return setError('El precio no es un número válido.')
+    const numero = leerImporte(precio)
+    if (precio.trim() && (numero === null || numero < 0 || numero > MAX_IMPORTE)) return setError('El precio no es un número válido.')
     setGuardando(true)
     setError(null)
     const fallo = await onGuardar({
       titulo: titulo.trim(),
       enlace: enlaceLimpio || null,
-      precio: precio.trim() ? Math.round(numero * 100) / 100 : null,
+      precio: numero,
       notas: notas.trim() || null,
       ...(conPrioridad ? { prioridad } : {}),
     })
@@ -828,8 +830,8 @@ function FormularioCosa({
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        <Campo texto="Precio aproximado (€, opcional)">
-          <input className={`${campo} w-32`} value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d,.]/g, ''))} inputMode="decimal" placeholder="25" />
+        <Campo texto={`Precio aproximado (${moneda()}, opcional)`}>
+          <input className={`${campo} w-32`} value={precio} onChange={(e) => setPrecio(e.target.value.replace(/[^\d,.]/g, ''))} inputMode="decimal" placeholder={segunPais('25', '25.000')} />
         </Campo>
         <div className="min-w-0 flex-1 basis-48">
           <Campo texto="Enlace (opcional)">

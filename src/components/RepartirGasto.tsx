@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { calcularMeses, dinero, leerImporte, nombreMes, repartirGasto, type DatosDinero } from '../lib/dinero'
+import { calcularMeses, dinero, leerImporte, MAX_IMPORTE, nombreMes, repartirGasto, type DatosDinero } from '../lib/dinero'
 import { hoyComoTexto } from '../lib/fechas'
 import { cuentasHastaHoy, FALTA_SQL, useDinero } from '../lib/useDinero'
 import { avisoError } from './estilos'
-import { CampoEuros } from './IngresosDelMes'
+import { CampoDinero } from './IngresosDelMes'
 import { Avatar } from './Piezas'
 
 const chip = (elegido: boolean) =>
@@ -114,7 +114,7 @@ function Calculadora({ datos, hasta }: { datos: DatosDinero; hasta: string }) {
     ? mes.personas.map((p) => ({ id: p.id, nombre: p.nombre, base: Math.round(((p.ingreso ?? 0) - p.apartado) * 100) / 100 }))
     : datos.personas.map((p) => ({ id: p.id, nombre: p.nombre, base: leerImporte(aMano[p.id] ?? '') ?? -1 }))
   const importe = leerImporte(gasto)
-  const valido = importe !== null && importe > 0 && importe <= 1000000 && bases.every((b) => b.base >= 0)
+  const valido = importe !== null && importe > 0 && importe <= MAX_IMPORTE && bases.every((b) => b.base >= 0)
   const partes = valido ? repartirGasto(importe, bases) : null
   const suma = Math.round(bases.reduce((s, b) => s + b.base, 0) * 100) / 100
   const paga = partes?.find((p) => p.id === pagadora)
@@ -124,7 +124,7 @@ function Calculadora({ datos, hasta }: { datos: DatosDinero; hasta: string }) {
     <div className="flex flex-col gap-4">
       <label className="flex items-center gap-3">
         <span className="min-w-0 flex-1 font-medium">¿Cuánto cuesta?</span>
-        <CampoEuros etiqueta="Cuánto cuesta" texto={gasto} onCambio={setGasto} />
+        <CampoDinero etiqueta="Cuánto cuesta" texto={gasto} onCambio={setGasto} />
       </label>
 
       {meses.length > 1 && (
@@ -148,7 +148,7 @@ function Calculadora({ datos, hasta }: { datos: DatosDinero; hasta: string }) {
             <div key={p.id} className="flex items-center gap-3">
               <Avatar id={p.id} nombre={p.nombre} pequeno />
               <span className="min-w-0 flex-1 truncate">{p.nombre}</span>
-              <CampoEuros etiqueta={`Lo que ganó ${p.nombre}, para calcular`} texto={aMano[p.id] ?? ''} onCambio={(t) => setAMano({ ...aMano, [p.id]: t })} />
+              <CampoDinero etiqueta={`Lo que ganó ${p.nombre}, para calcular`} texto={aMano[p.id] ?? ''} onCambio={(t) => setAMano({ ...aMano, [p.id]: t })} />
             </div>
           ))}
         </div>

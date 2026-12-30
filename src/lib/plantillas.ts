@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from './errores'
 import { hoyComoTexto, sumarDias } from './fechas'
+import { paisActual, segunPais, type Pais } from './pais'
 import type { Plan } from './planes'
 import { supabase } from './supabase'
 import type { Categoria, Miembro } from './tipos'
@@ -48,7 +49,7 @@ export const GRUPOS: { id: GrupoPlantilla; titulo: string }[] = [
   { id: 'viajes', titulo: '✈️ Viajes' },
   { id: 'celebraciones', titulo: '🎉 Celebraciones y fiestas' },
   { id: 'fiestas', titulo: '🎄 Fiestas del año' },
-  { id: 'aire_libre', titulo: '🍖 Barbacoas y comidas al aire libre' },
+  { id: 'aire_libre', get titulo() { return segunPais('🍖 Barbacoas y comidas al aire libre', '🔥 Asados y comidas al aire libre') } },
 ]
 
 type Sugerida = { slug: string; grupo: Exclude<GrupoPlantilla, 'vuestras'>; nombre: string; dibujo: string; pregunta: string; fija?: { mes: number; dia: number }; tareas: [string, Categoria, number][] }
@@ -285,16 +286,191 @@ const SUGERIDAS_BASE: Sugerida[] = [
   },
 ]
 
-export const SUGERIDAS: Plantilla[] = SUGERIDAS_BASE.map((s) => ({
-  clave: `s-${s.slug}`,
-  id: null,
-  nombre: s.nombre,
-  dibujo: s.dibujo,
-  pregunta: s.pregunta,
-  grupo: s.grupo,
-  fija: s.fija,
-  tareas: s.tareas.map(([titulo, categoria, dias]) => ({ titulo, categoria, dias })),
-}))
+// En Argentina: otras palabras, otros trámites y otras costumbres (y las
+// fiestas, en verano). Solo lo que cambia; el resto, como arriba.
+const EN_ARGENTINA: Record<string, Partial<Pick<Sugerida, 'nombre' | 'dibujo' | 'pregunta' | 'tareas'>>> = {
+  mudanza: {
+    tareas: [
+      ['Pedir presupuestos de mudanza', 'otros', -42],
+      ['Avisar al dueño o a la inmobiliaria', 'papeleo', -35],
+      ['Conseguir cajas, cinta y marcadores', 'casa', -21],
+      ['Empezar a embalar lo que no se usa', 'casa', -14],
+      ['Pedir luz, agua, gas e internet en la casa nueva', 'papeleo', -14],
+      ['Reservar el ascensor y avisar a la administración', 'papeleo', -7],
+      ['Dar de baja los servicios de la casa vieja', 'papeleo', -3],
+      ['Preparar una caja con lo imprescindible del primer día', 'casa', -1],
+      ['Sacar fotos de los medidores', 'papeleo', 0],
+      ['Cambiar la dirección en el banco, el seguro y el trabajo', 'papeleo', 7],
+      ['Cambiar el domicilio en el DNI', 'papeleo', 14],
+      ['Cambiar el domicilio en el registro de conducir y la cédula del auto', 'papeleo', 30],
+    ],
+  },
+  'vuelta-al-cole': {
+    nombre: 'Vuelta a clases', pregunta: '¿Cuándo empiezan las clases?',
+    tareas: [
+      ['Revisar qué ropa y calzado quedó chico', 'casa', -30],
+      ['Comprar o encargar los libros', 'otros', -21],
+      ['Comprar los útiles', 'otros', -14],
+      ['Hacer el certificado médico del colegio', 'papeleo', -14],
+      ['Anotarse en las actividades', 'papeleo', -10],
+      ['Marcar la ropa y los útiles con el nombre', 'casa', -7],
+      ['Preparar la mochila y el guardapolvo o el uniforme', 'casa', -1],
+      ['Apuntar los feriados y las reuniones del año', 'papeleo', 7],
+    ],
+  },
+  bebe: {
+    pregunta: '¿Para cuándo es la fecha probable de parto?',
+    tareas: [
+      ['Preparar la habitación y la cuna', 'casa', -60],
+      ['Comprar el huevito para el auto', 'coche', -45],
+      ['Avisar en el trabajo y pedir las licencias', 'papeleo', -45],
+      ['Lavar la ropita y las sábanas', 'casa', -30],
+      ['Preparar el bolso para la clínica', 'otros', -30],
+      ['Inscribirlo en el Registro Civil y sacar su DNI', 'papeleo', 3],
+      ['Sacar turno con el pediatra', 'otros', 5],
+      ['Sumarlo a la obra social o la prepaga', 'papeleo', 7],
+      ['Tramitar las asignaciones en la ANSES', 'papeleo', 14],
+    ],
+  },
+  mascota: {
+    tareas: [
+      ['Comprar cama, comederos y juguetes', 'mascota', -7],
+      ['Comprar su alimento', 'mascota', -3],
+      ['Preparar un rincón tranquilo en casa', 'casa', -1],
+      ['Sacar turno con el veterinario', 'mascota', 3],
+      ['Pedir su libreta sanitaria', 'mascota', 3],
+      ['Apuntar sus vacunas y desparasitaciones en la app', 'mascota', 7],
+      ['Ponerle una chapita con el teléfono', 'mascota', 7],
+    ],
+  },
+  viaje: {
+    pregunta: '¿Cuándo es el viaje?',
+    tareas: [
+      ['Comprar los pasajes', 'otros', -60],
+      ['Reservar el alojamiento', 'otros', -60],
+      ['Revisar que el DNI o el pasaporte no se venzan', 'papeleo', -45],
+      ['Contratar la asistencia al viajero', 'papeleo', -21],
+      ['Organizar quién cuida a la mascota', 'mascota', -14],
+      ['Organizar quién riega las plantas', 'plantas', -7],
+      ['Hacer el check-in', 'otros', -1],
+      ['Armar la valija', 'casa', -1],
+      ['Cerrar el agua y el gas y bajar las persianas', 'casa', 0],
+      ['Desarmar la valija y poner a lavar la ropa', 'casa', 1],
+    ],
+  },
+  'viaje-en-coche': {
+    nombre: 'Viaje en auto', pregunta: '¿Cuándo es la salida?',
+    tareas: [
+      ['Revisar la VTV, el seguro y la cédula del auto', 'coche', -21],
+      ['Revisar el aceite, el agua y la presión de las cubiertas', 'coche', -3],
+      ['Comprobar que estén el matafuego, las balizas y el botiquín', 'coche', -3],
+      ['Descargar mapas y música sin conexión', 'otros', -1],
+      ['Preparar el mate y algo para picar', 'casa', -1],
+      ['Cargar nafta', 'coche', -1],
+    ],
+  },
+  escapada: {
+    tareas: [
+      ['Reservar el alojamiento', 'otros', -21],
+      ['Organizar quién cuida a la mascota y las plantas', 'mascota', -5],
+      ['Mirar el pronóstico y qué hacer cada día', 'otros', -3],
+      ['Comprar algo para el camino', 'casa', -1],
+      ['Armar el bolso', 'casa', -1],
+    ],
+  },
+  'cerrar-la-casa': {
+    pregunta: '¿Cuándo es la salida?',
+    tareas: [
+      ['Organizar quién riega las plantas', 'plantas', -7],
+      ['Organizar quién cuida a la mascota', 'mascota', -7],
+      ['Usar o tirar lo que se vence de la heladera', 'casa', -2],
+      ['Sacar la basura', 'casa', 0],
+      ['Desenchufar aparatos y cerrar el agua y el gas', 'casa', 0],
+      ['Bajar las persianas y cerrar las ventanas', 'casa', 0],
+    ],
+  },
+  cumple: {
+    tareas: [
+      ['Pensar el regalo', 'otros', -21],
+      ['Invitar a la gente', 'otros', -14],
+      ['Comprar el regalo', 'otros', -10],
+      ['Encargar la torta', 'otros', -5],
+      ['Comprar velitas y decoración', 'casa', -3],
+      ['Envolver el regalo', 'casa', -1],
+    ],
+  },
+  navidad: {
+    tareas: [
+      ['Decidir dónde se pasa cada noche', 'otros', -30],
+      ['Hacer la lista de regalos', 'otros', -30],
+      ['Armar el arbolito (el 8 de diciembre)', 'casa', -16],
+      ['Comprar los regalos', 'otros', -14],
+      ['Encargar la carne, el matambre o el vitel toné', 'casa', -7],
+      ['Comprar pan dulce, turrones y sidra', 'casa', -5],
+      ['Comprar lo de la cena y el hielo', 'casa', -2],
+      ['Envolver los regalos', 'casa', -1],
+      ['Desarmar el arbolito', 'casa', 14],
+    ],
+  },
+  nochevieja: {
+    nombre: 'Fin de año', pregunta: '¿Qué día es Fin de año?',
+    tareas: [
+      ['Decidir dónde y con quién', 'otros', -21],
+      ['Comprar la sidra o el champán', 'casa', -3],
+      ['Encargar la comida o la carne para el asado', 'casa', -3],
+      ['Comprar la bebida y el hielo', 'casa', -1],
+      ['Preparar la ropa', 'otros', -1],
+    ],
+  },
+  reyes: {
+    tareas: [
+      ['Escribir la carta', 'otros', -14],
+      ['Comprar los regalos', 'otros', -10],
+      ['Comprar la rosca de Reyes', 'casa', -1],
+      ['Dejar los zapatos, el agua y el pasto para los camellos', 'casa', -1],
+      ['Envolver y esconder los regalos', 'casa', -1],
+    ],
+  },
+  barbacoa: {
+    nombre: 'Asado', dibujo: '🔥', pregunta: '¿Cuándo es el asado?',
+    tareas: [
+      ['Avisar a la gente y contar cuántos son', 'otros', -7],
+      ['Limpiar la parrilla', 'casa', -3],
+      ['Comprar carbón o leña', 'casa', -2],
+      ['Mirar el pronóstico', 'otros', -2],
+      ['Comprar la carne, los chorizos y las achuras', 'casa', -1],
+      ['Comprar el pan, las verduras y la bebida', 'casa', -1],
+      ['Preparar el chimichurri y las ensaladas', 'casa', 0],
+      ['Limpiar la parrilla y sacar las botellas', 'casa', 1],
+    ],
+  },
+  'asado-en-el-campo': {
+    tareas: [
+      ['Buscar un lugar con parrillas o un camping', 'otros', -14],
+      ['Avisar a la gente', 'otros', -10],
+      ['Mirar si está prohibido hacer fuego esos días', 'papeleo', -2],
+      ['Comprar la carne, el pan y la bebida', 'casa', -1],
+      ['Preparar la heladerita y el hielo', 'casa', -1],
+      ['Llevar carbón, pinzas, cuchillos, repelente y bolsas de basura', 'casa', -1],
+    ],
+  },
+}
+
+const armar = (pais: Pais): Plantilla[] =>
+  SUGERIDAS_BASE.map((s) => ({ ...s, ...(pais === 'AR' ? EN_ARGENTINA[s.slug] : undefined) })).map((s) => ({
+    clave: `s-${s.slug}`,
+    id: null,
+    nombre: s.nombre,
+    dibujo: s.dibujo,
+    pregunta: s.pregunta,
+    grupo: s.grupo,
+    fija: s.fija,
+    tareas: s.tareas.map(([titulo, categoria, dias]) => ({ titulo, categoria, dias })),
+  }))
+const SUGERIDAS: Record<Pais, Plantilla[]> = { ES: armar('ES'), AR: armar('AR') }
+
+// Las sugeridas de vuestro país.
+export const sugeridas = (pais: Pais = paisActual()): Plantilla[] => SUGERIDAS[pais]
 
 export const slugDe = (clave: string) => (clave.startsWith('s-') ? clave.slice(2) : null)
 
@@ -336,15 +512,15 @@ const PALABRAS: [RegExp, string][] = [
   [/barbacoa|parrillada|a la brasa/, 'barbacoa'],
   [/asado|merendero/, 'asado-en-el-campo'],
   [/paella/, 'paella'],
-  [/ruta en coche|road ?trip/, 'viaje-en-coche'],
+  [/ruta en coche|(ruta|viaje) en auto|road ?trip/, 'viaje-en-coche'],
   [/escapada|finde|fin de semana|casa rural|camping|acampada/, 'escapada'],
   [/viaje|vuelo|avion|vacaciones/, 'viaje'],
   [/cumple/, 'cumple'],
   [/boda/, 'boda'],
   [/aniversario/, 'aniversario'],
   [/nochebuena|navidad/, 'navidad'],
-  [/nochevieja|fin de ano/, 'nochevieja'],
-  [/reyes|roscon/, 'reyes'],
+  [/nochevieja|fin de ano|ano nuevo/, 'nochevieja'],
+  [/reyes|roscon|rosca/, 'reyes'],
   [/halloween/, 'halloween'],
   [/fiesta|cena con amigos|cena en casa|guateque/, 'fiesta'],
 ]
@@ -352,14 +528,16 @@ const PALABRAS: [RegExp, string][] = [
 // La sugerida que pega con el nombre del plan («Barbacoa con amigos» → barbacoa).
 export function sugeridaParaPlan(plan: Pick<Plan, 'nombre'>): Plantilla | null {
   const nombre = normalizar(plan.nombre)
-  const slug = PALABRAS.find(([re]) => re.test(nombre))?.[1]
-  return slug ? (SUGERIDAS.find((s) => s.clave === `s-${slug}`) ?? null) : null
+  // En Argentina, un asado es la barbacoa de siempre (si no es en el campo).
+  const asado = paisActual() === 'AR' && /asado/.test(nombre) && !/campo|camping|quinta/.test(nombre)
+  const slug = asado ? 'barbacoa' : PALABRAS.find(([re]) => re.test(nombre))?.[1]
+  return slug ? (sugeridas().find((s) => s.clave === `s-${slug}`) ?? null) : null
 }
 
 // La plantilla de un plan: la que tiene elegida o, si no, la que pega con su nombre.
 export function plantillaDelPlan(plan: Plan, vuestras: Plantilla[]): Plantilla | null {
   if (plan.plantilla_id) return vuestras.find((p) => p.id === plan.plantilla_id) ?? null
-  if (plan.plantilla_sugerida) return SUGERIDAS.find((s) => s.clave === `s-${plan.plantilla_sugerida}`) ?? null
+  if (plan.plantilla_sugerida) return sugeridas().find((s) => s.clave === `s-${plan.plantilla_sugerida}`) ?? null
   return sugeridaParaPlan(plan)
 }
 
@@ -434,7 +612,7 @@ export function usePlantillas() {
 export const enMarcha = (p: Preparativo) => p.total > 0 && p.hechas < p.total
 
 export function buscarPlantilla(clave: string, vuestras: Plantilla[]): Plantilla | null {
-  return SUGERIDAS.find((s) => s.clave === clave) ?? vuestras.find((p) => p.clave === clave) ?? null
+  return sugeridas().find((s) => s.clave === clave) ?? vuestras.find((p) => p.clave === clave) ?? null
 }
 
 const avisar = () => window.dispatchEvent(new Event('plantillas-cambiadas'))

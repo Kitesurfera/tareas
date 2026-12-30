@@ -3,6 +3,7 @@ import { mensajeDeError } from './errores'
 import { diasHasta } from './fechas'
 import { prepararFoto } from './fotos'
 import { supabase } from './supabase'
+import { palabras, segunPais } from './pais'
 
 // Documentos del hogar (tablas documentos y documento_archivos). Los
 // archivos van al almacén PRIVADO «documentos», en la carpeta del hogar:
@@ -46,12 +47,12 @@ export type ArchivoDocumento = {
 }
 
 export const TIPOS_DOCUMENTO: { valor: TipoDocumento; texto: string; dibujo: string; ejemplo: string }[] = [
-  { valor: 'identidad', texto: 'Identidad', dibujo: '🪪', ejemplo: 'DNI, pasaporte, carné de conducir' },
+  { valor: 'identidad', texto: 'Identidad', dibujo: '🪪', get ejemplo() { return palabras().identidad } },
   { valor: 'seguro', texto: 'Seguros', dibujo: '🛡️', ejemplo: 'Pólizas' },
-  { valor: 'coche', texto: 'Coche', dibujo: '🚗', ejemplo: 'ITV, permiso de circulación' },
-  { valor: 'casa', texto: 'Casa', dibujo: '🏠', ejemplo: 'Contrato del piso, escrituras, recibos' },
-  { valor: 'salud', texto: 'Salud', dibujo: '🩺', ejemplo: 'Tarjeta sanitaria, informes' },
-  { valor: 'mascota', texto: 'Mascota', dibujo: '🐾', ejemplo: 'Cartilla, registro del chip' },
+  { valor: 'coche', get texto() { return palabras().coche }, dibujo: '🚗', get ejemplo() { return palabras().papelesCoche } },
+  { valor: 'casa', texto: 'Casa', dibujo: '🏠', get ejemplo() { return palabras().papelesCasa } },
+  { valor: 'salud', texto: 'Salud', dibujo: '🩺', get ejemplo() { return palabras().papelesSalud } },
+  { valor: 'mascota', texto: 'Mascota', dibujo: '🐾', get ejemplo() { return segunPais('Cartilla, registro del chip', 'Libreta sanitaria, chip') } },
   { valor: 'garantia', texto: 'Garantías', dibujo: '🧾', ejemplo: 'Tickets y garantías de aparatos' },
   { valor: 'otros', texto: 'Otros', dibujo: '📁', ejemplo: 'Lo demás' },
 ]

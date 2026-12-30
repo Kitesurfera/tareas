@@ -23,6 +23,7 @@
 // Los meses se nombran por cuándo se ganó el dinero: las cuentas de
 // «2026-12» se hacen el 1 de enero y pagan la casa de enero.
 import { sumarMeses } from './fechas'
+import { conMoneda, segunPais } from './pais'
 
 // ---------------------------------------------------------------------
 // Tipos (como vienen de la base de datos)
@@ -62,7 +63,7 @@ export type DatosDinero = {
 }
 
 // ---------------------------------------------------------------------
-// Euros: «1.500 €», «52,30 €» (decimales solo si hacen falta)
+// «1.500 €», «52,30 €» («$ 1.500» en Argentina; decimales solo si hacen falta)
 // ---------------------------------------------------------------------
 
 export function dinero(importe: number): string {
@@ -71,21 +72,29 @@ export function dinero(importe: number): string {
   const resto = centimos % 100
   const conPuntos = String(enteros).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   const signo = importe < 0 && centimos > 0 ? '−' : ''
-  return `${signo}${conPuntos}${resto ? `,${String(resto).padStart(2, '0')}` : ''} €`
+  return conMoneda(`${conPuntos}${resto ? `,${String(resto).padStart(2, '0')}` : ''}`, signo)
 }
 
 // Para enseñarla en un campo: 52.3 → «52,3».
-export const comoTexto = (n: number) => String(n).replace('.', ',')
+// En pesos, con los puntos de miles: «1.850.000» se lee mejor que «1850000».
+export const comoTexto = (n: number) => {
+  const [entero, decimales] = String(n).split('.')
+  return segunPais(entero, entero.replace(/\B(?=(\d{3})+$)/g, '.')) + (decimales ? `,${decimales}` : '')
+}
 
 // «52,3» o «52.30» → 52.3 (lo que escribe la gente en el móvil).
 export function leerImporte(texto: string): number | null {
-  const limpio = texto.trim().replace(/\s|€/g, '')
+  const limpio = texto.trim().replace(/[\s€$]/g, '')
   if (!limpio) return null
   // «1.500,50» → «1500.50»; «1500,5» → «1500.5»; «1500.5» se queda.
   const normal = /,/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(limpio) ? limpio.replace(/\./g, '') : limpio
   const n = Number(normal)
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
 }
+
+// Lo más que cabe en la base de datos (en pesos, las cifras son largas).
+export const MAX_IMPORTE = 99_999_999
+export const MAX_GANADO = 999_999_999
 
 // ---------------------------------------------------------------------
 // Meses («2026-12»)

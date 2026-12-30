@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { dibujoDinero } from '../lib/pais'
 import { conMayuscula, dinero, fraseCaprichos, fraseCasa, nombreMes, sumarAlMes, type CuentaMes, type DatosDinero } from '../lib/dinero'
 import { mensajeDeError } from '../lib/errores'
 import { hoyComoTexto } from '../lib/fechas'
@@ -59,7 +60,7 @@ export function SeccionDineroMes({ hogarId, abrir = false }: { hogarId: string; 
     <Desplegable
       id="dinero-mes"
       etiqueta="Las cuentas del mes"
-      dibujo="💶"
+      dibujo={dibujoDinero()}
       titulo={ahora ? conMayuscula(deEste) : 'Las cuentas de casa'}
       resumen={resumen}
       resumenAbierto={ahora ? null : undefined}

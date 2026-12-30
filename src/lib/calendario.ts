@@ -74,7 +74,7 @@ const ICONOS_RUTINA: [RegExp, string][] = [
   [/compra|supermercado|mercado/i, '🛒'],
   [/baño|ducha|váter|wc/i, '🛁'],
   [/fregar|platos|lavavajillas|vajilla/i, '🍽️'],
-  [/cocina|nevera|horno/i, '🍳'],
+  [/cocina|nevera|heladera|horno/i, '🍳'],
   [/s[aá]banas|cama/i, '🛏️'],
   [/suelo|fregona/i, '🧽'],
   [/ventana|cristal/i, '🪟'],

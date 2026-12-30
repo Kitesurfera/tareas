@@ -8,6 +8,7 @@ import {
   type Plan,
   type Precio,
 } from './planes'
+import { moneda } from './pais'
 
 // Añadir muchos planes de golpe con una plantilla CSV (la de Excel, Google
 // Sheets o Numbers). Aquí solo se lee y se revisa el archivo: no se guarda
@@ -139,13 +140,17 @@ const PRECIOS: Record<string, Precio> = {
   gratuito: 'gratis',
   '0': 'gratis',
   '0€': 'gratis',
+  $0: 'gratis',
   '€': 'barato',
+  $: 'barato',
   barato: 'barato',
   '1': 'barato',
   '€€': 'medio',
+  $$: 'medio',
   medio: 'medio',
   '2': 'medio',
   '€€€': 'caro',
+  $$$: 'caro',
   caro: 'caro',
   '3': 'caro',
 }
@@ -202,7 +207,7 @@ export type Lectura = {
 const EJEMPLOS = [
   { nombre: 'Ruta por la sierra', categoria: 'Al aire libre', energia: 'mucha', precio: 'gratis', duracion: 'un día', favorito: 'sí', notas: 'Llevar agua y algo de comer' },
   { nombre: 'Noche de pelis con palomitas', categoria: 'En casa', energia: 'poca', precio: 'gratis', duracion: 'un rato', favorito: 'no', notas: '' },
-  { nombre: 'Probar el restaurante nuevo', categoria: 'Comer fuera', energia: 'normal', precio: '€€', duracion: 'un rato', favorito: 'no', notas: 'Aquí podéis pegar el enlace de su web' },
+  { nombre: 'Probar el restaurante nuevo', categoria: 'Comer fuera', energia: 'normal', get precio() { return moneda().repeat(2) }, duracion: 'un rato', favorito: 'no', notas: 'Aquí podéis pegar el enlace de su web' },
 ]
 const NOMBRES_EJEMPLO = new Set(EJEMPLOS.map((e) => normalizar(e.nombre)))
 
