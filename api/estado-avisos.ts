@@ -3,8 +3,9 @@
 // último, a qué hora le toca (⏰ Avisos a tu medida) y si hoy tiene algo
 // pendiente (si no hay nada, no se manda aviso).
 // Solo con sesión, y solo con SUS datos: nunca los de otra persona.
-import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
+import { supabaseServidor } from './_lib/avisos.js'
 import { ajustesDe } from './_lib/horarios.js'
+import { ahoraEn, paisDe } from './_lib/pais.js'
 
 export async function POST(request: Request): Promise<Response> {
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '')
@@ -15,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'Tu sesión no es válida. Vuelve a entrar.' }, { status: 401 })
   }
 
-  const { dia, hora } = ahoraEnEspana()
+  const { dia, hora } = ahoraEn(await paisDe(supabase, usuario.user.id))
   const { data: moviles, error } = await supabase
     .from('avisos_push')
     .select('id, ultimo_envio')
@@ -37,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
     entorno: process.env.VERCEL_ENV ?? 'desconocido',
     moviles: lista.length,
     hoy: dia,
-    horaEnEspana: hora,
+    hora,
     ultimoAviso,
     // Lo que ha elegido (o lo de siempre).
     ajustes,

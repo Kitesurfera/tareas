@@ -3,6 +3,7 @@
 // claves secretas, que viven en las variables de entorno de Vercel.
 import { createClient } from '@supabase/supabase-js'
 import { sendNotification, setVapidDetails } from 'web-push'
+import type { Pais } from './pais.js'
 
 function variable(nombre: string): string {
   const valor = process.env[nombre]
@@ -92,26 +93,12 @@ export async function enviar(movil: Movil, aviso: Aviso): Promise<'ok' | 'borrar
 
 // El aviso del día 1: abre directamente las cuentas.
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
-export function avisoDelDinero(dia: string): Aviso {
+export function avisoDelDinero(dia: string, pais: Pais): Aviso {
   const anterior = MESES[(Number(dia.slice(5, 7)) + 10) % 12]
   return {
-    title: '💶 Toca hacer las cuentas',
+    title: `${pais === 'AR' ? '💵' : '💶'} Toca hacer las cuentas`,
     body: `Pon lo que ganaste en ${anterior} y listo.`,
     url: '/#/dinero',
     tag: `dinero-${dia.slice(0, 7)}`,
   }
-}
-
-// Fecha y hora actuales en España (el servidor funciona en hora universal).
-export function ahoraEnEspana(): { dia: string; hora: number } {
-  const partes = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Madrid',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date())
-  const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
-  return { dia: `${valor('year')}-${valor('month')}-${valor('day')}`, hora: Number(valor('hour')) }
 }

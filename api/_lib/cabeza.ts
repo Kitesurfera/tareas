@@ -114,8 +114,8 @@ const DESTINOS = `- "tarea" (algo que hay que hacer una vez): «titulo» (empiez
 - "planta" (una planta nueva en casa): «nombre», «ubicacion» (o null), «riego» (cada cuántos días se riega, o null).
 - "cuidado" (un cuidado que se repite de una planta que ya tienen: regarla cada X días, abonarla…): «planta», «tipo» (riego, abono, trasplante, poda u otro), «cada» (días), «responsable» (o null).
 - "cuidado_hecho" (ya ha regado, abonado… una planta): «planta», «tipo» (riego, abono, trasplante, poda u otro).
-- "vencimiento" (un seguro o una suscripción que se renueva): «tipo» (seguro o suscripcion), «nombre», «renovacion» (palabras de cuándo se renueva, o null), «cada_meses» (1 = cada mes, 12 = cada año, o null), «importe» (número en euros, o null), «aviso» (cuántos días antes avisar, o null).
-- "documento" (un documento que caduca: DNI, pasaporte, carné, ITV, garantía…): «titulo», «tipo» (identidad, seguro, coche, casa, salud, mascota, garantia u otros), «caduca» (palabras de la fecha en que caduca, o null), «de» (nombre de alguien del hogar o null).
+- "vencimiento" (un seguro o una suscripción que se renueva): «tipo» (seguro o suscripcion), «nombre», «renovacion» (palabras de cuándo se renueva, o null), «cada_meses» (1 = cada mes, 12 = cada año, o null), «importe» (número, o null), «aviso» (cuántos días antes avisar, o null).
+- "documento" (un documento que caduca: DNI, pasaporte, carné, registro, ITV, VTV, garantía…): «titulo», «tipo» (identidad, seguro, coche, casa, salud, mascota, garantia u otros), «caduca» (palabras de la fecha en que caduca, o null), «de» (nombre de alguien del hogar o null).
 - "viaje" (alguien de casa se va fuera unos días): «quienes» (lista de nombres, «yo» o «todas»), «ida», «vuelta» (palabras de las fechas), «lugar» (o null).
 - "plantilla" (organizar algo grande que tiene muchas cosas que preparar: una mudanza, un viaje, una fiesta, Navidad, una barbacoa, una boda…): «que» (qué es, en una o dos palabras: «mudanza», «barbacoa»), «cuando».
 - "hecho" (algo pendiente que YA ha hecho: «ya he llamado al fontanero», «le he dado la pastilla a Luna»): «que» (la tarea dicha como estaría apuntada, en infinitivo: «Llamar al fontanero»), «cuando» (si no ha sido hoy: «ayer», «el lunes»).
@@ -235,6 +235,13 @@ function entero(valor: unknown, desde: number, hasta: number): number | null {
 function numero(valor: unknown, desde: number, hasta: number): number | null {
   const n = typeof valor === 'number' ? valor : Number(String(valor ?? '').replace(',', '.').replace(/[€\s]/g, ''))
   return Number.isFinite(n) && n >= desde && n <= hasta && String(valor ?? '').trim() !== '' ? n : null
+}
+
+// Dinero: también «15.000», «$ 1.500,50» o «52,30 €» (el punto de miles no es un decimal).
+function importe(valor: unknown): number | null {
+  if (typeof valor !== 'string') return numero(valor, 0, 99999999)
+  const limpio = valor.replace(/[€$\s]/g, '')
+  return numero(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '') : limpio, 0, 99999999)
 }
 
 const diasDelMes = (mes: number) => (mes === 2 ? 29 : [4, 6, 9, 11].includes(mes) ? 30 : 31)
@@ -407,7 +414,7 @@ function propuesta(x: Objeto, nota: Nota, hoy: string, c: Contexto): Propuesta |
       const tipo = normalizar(String(x.tipo ?? '')).startsWith('seguro') ? 'seguro' : 'suscripcion'
       const cadaMeses = numero(x.cada_meses, 1, 120)
       const meses = cadaMeses ? Math.round(cadaMeses) : null
-      const importe = numero(x.importe, 0, 100000)
+      const precio = importe(x.importe)
       const aviso = numero(x.aviso, 0, 365)
       // Como el formulario: los seguros avisan un mes antes; las mensuales, nunca; el resto, una semana.
       const avisoHabitual = tipo === 'seguro' ? 30 : meses === 1 ? null : 7
@@ -418,7 +425,7 @@ function propuesta(x: Objeto, nota: Nota, hoy: string, c: Contexto): Propuesta |
         nombre: conMayuscula(nombre),
         fecha_renovacion: resolverCuando(texto(x.renovacion, 60), hoy),
         frecuencia_meses: meses,
-        importe: importe === null ? null : Math.round(importe * 100) / 100,
+        importe: precio === null ? null : Math.round(precio * 100) / 100,
         aviso_dias: aviso === null ? avisoHabitual : Math.round(aviso),
       }
     }

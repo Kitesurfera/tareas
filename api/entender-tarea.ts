@@ -6,8 +6,9 @@
 // - Solo puede usarlo alguien con sesión y con hogar.
 // - Máximo de usos al día por hogar, para no gastar el cupo gratuito.
 // - En el registro nunca se apunta el texto, solo números.
-import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
+import { supabaseServidor } from './_lib/avisos.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error } from './_lib/ia.js'
+import { ahoraEn, paisDelHogar } from './_lib/pais.js'
 import { instrucciones, validarTarea, type MascotaCorta, type Persona } from './_lib/tareaNatural.js'
 
 const MAX_USOS_AL_DIA = 60
@@ -101,7 +102,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // 5. Se lo pasamos a la IA.
-  const hoy = ahoraEnEspana().dia
+  const hoy = ahoraEn(await paisDelHogar(supabase, miembro.hogar_id)).dia
   const respuesta = await preguntarALaIA({
     etiqueta: 'Tarea',
     instrucciones: instrucciones(hoy, personas, mascotas),

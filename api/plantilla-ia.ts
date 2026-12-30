@@ -18,6 +18,7 @@
 import { supabaseServidor } from './_lib/avisos.js'
 import { instruccionesFicha, validarFicha } from './_lib/fichaPlanta.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error } from './_lib/ia.js'
+import { paisDelHogar } from './_lib/pais.js'
 import { instruccionesPlantilla, validarPlantilla } from './_lib/plantilla.js'
 
 const MAX_USOS_AL_DIA = { plantilla: 20, planta: 20 }
@@ -104,7 +105,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const respuesta = await preguntarALaIA({
     etiqueta: 'Plantilla',
-    instrucciones: instruccionesPlantilla(),
+    instrucciones: instruccionesPlantilla(await paisDelHogar(supabase, miembro.hogar_id)),
     contenido: `Lo que queremos organizar: ${texto}`,
     maxTokens: 1500,
   })

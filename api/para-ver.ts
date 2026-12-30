@@ -2,9 +2,9 @@
 // cine y series) pasa por aquí, para que la clave de TMDB no salga nunca
 // del servidor. Qué se puede pedir («accion»):
 //
-// - plataformas: las plataformas de España (Netflix, Max, Prime Video…).
+// - plataformas: las plataformas del país del hogar (Netflix, Max, Prime Video…).
 // - buscar: buscar una película o serie por su título.
-// - detalle: los datos de una y dónde se puede ver en España.
+// - detalle: los datos de una y dónde se puede ver en su país.
 // - sugerencias: con vuestras respuestas (qué os apetece, cuánto dura,
 //   de qué época) o parecidas a lo que os gusta, y en vuestras plataformas.
 // - palabras: lo pedís con palabras («algo como Fleabag pero más oscuro»):
@@ -12,12 +12,14 @@
 //
 // Solo puede usarlo alguien con sesión y con hogar. A TMDB solo se le manda
 // lo que se busca; nunca quién sois. En el registro, solo números.
-import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
+import { supabaseServidor } from './_lib/avisos.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error } from './_lib/ia.js'
+import { ahoraEn, paisDelHogar, type Pais } from './_lib/pais.js'
 import {
   ANIMOS,
   DURACIONES,
   EPOCAS,
+  IDIOMA,
   aResultado,
   generosDe,
   instrucciones,
@@ -79,11 +81,11 @@ async function tmdb(ruta: string, parametros: Record<string, string> | URLSearch
 
 // Dónde se puede ver cada uno (una petición por título, todas a la vez).
 // Si falla la de alguno, ese se queda sin plataformas.
-function conPlataformas(lista: Resultado[]): Promise<Resultado[]> {
+function conPlataformas(lista: Resultado[], pais: Pais): Promise<Resultado[]> {
   return Promise.all(
     lista.map(async (r) => {
       try {
-        return { ...r, plataformas: plataformasDe(await tmdb(`/${segmento(r.tipo)}/${r.tmdb_id}/watch/providers`)) }
+        return { ...r, plataformas: plataformasDe(await tmdb(`/${segmento(r.tipo)}/${r.tmdb_id}/watch/providers`), pais) }
       } catch {
         return r
       }
@@ -92,9 +94,9 @@ function conPlataformas(lista: Resultado[]): Promise<Resultado[]> {
 }
 
 // Las recomendaciones de TMDB para varios títulos, mezcladas.
-async function recomendacionesDe(tipo: Tipo, ids: number[], fuera: Set<number>): Promise<Resultado[]> {
+async function recomendacionesDe(tipo: Tipo, ids: number[], fuera: Set<number>, pais: Pais): Promise<Resultado[]> {
   const listas = await Promise.all(
-    ids.map(async (id) => resultadosDe(await tmdb(`/${segmento(tipo)}/${id}/recommendations`, { language: 'es-ES', page: '1' }), tipo)),
+    ids.map(async (id) => resultadosDe(await tmdb(`/${segmento(tipo)}/${id}/recommendations`, { language: IDIOMA[pais], page: '1' }), tipo)),
   )
   return intercalar(listas, new Set([...fuera, ...ids]))
 }
@@ -108,9 +110,9 @@ function primeroLosDeGenero(lista: Resultado[], generos: number[]): Resultado[] 
 
 // Les pone las plataformas y, si son recomendaciones y queréis solo las
 // vuestras, deja solo lo que está en ellas.
-async function terminar(lista: Resultado[], filtros: Filtros, filtrarAqui: boolean): Promise<Resultado[]> {
+async function terminar(lista: Resultado[], filtros: Filtros, filtrarAqui: boolean, pais: Pais): Promise<Resultado[]> {
   const filtrar = filtrarAqui && filtros.soloNuestras && filtros.plataformas.length > 0
-  const conDatos = await conPlataformas(lista.slice(0, filtrar ? MAX_RESULTADOS * 2 : MAX_RESULTADOS))
+  const conDatos = await conPlataformas(lista.slice(0, filtrar ? MAX_RESULTADOS * 2 : MAX_RESULTADOS), pais)
   const final = filtrar ? conDatos.filter((r) => r.plataformas.some((p) => filtros.plataformas.includes(p.id))) : conDatos
   return final.slice(0, MAX_RESULTADOS)
 }
@@ -152,7 +154,7 @@ function filtrosDe(c: Cuerpo, tipo: Tipo): Filtros | null {
 }
 
 // ¿Quién eres y de qué hogar? (Como en el resto de funciones.)
-async function quienEres(request: Request): Promise<{ userId: string; hogarId: string } | Response> {
+async function quienEres(request: Request): Promise<{ userId: string; hogarId: string; pais: Pais } | Response> {
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '')
   if (!token) return error('Tienes que entrar con tu cuenta.', 401)
   const supabase = supabaseServidor()
@@ -160,7 +162,7 @@ async function quienEres(request: Request): Promise<{ userId: string; hogarId: s
   if (errorUsuario || !usuario.user) return error('Tu sesión no es válida. Vuelve a entrar.', 401)
   const { data: miembro } = await supabase.from('miembros').select('hogar_id').eq('user_id', usuario.user.id).maybeSingle()
   if (!miembro) return error('Primero tienes que crear o unirte a un hogar.', 403)
-  return { userId: usuario.user.id, hogarId: miembro.hogar_id as string }
+  return { userId: usuario.user.id, hogarId: miembro.hogar_id as string, pais: await paisDelHogar(supabase, miembro.hogar_id as string) }
 }
 
 // Límite de usos de la IA al día por hogar (como en las tareas con palabras).
@@ -201,6 +203,7 @@ async function apuntarUsoDeLaIA(hogarId: string, userId: string): Promise<Respon
 export async function POST(request: Request): Promise<Response> {
   const quien = await quienEres(request)
   if (quien instanceof Response) return quien
+  const { pais } = quien
 
   let cuerpo: Cuerpo
   try {
@@ -216,10 +219,10 @@ export async function POST(request: Request): Promise<Response> {
 
     if (accion === 'plataformas') {
       const [peliculas, series] = await Promise.all([
-        tmdb('/watch/providers/movie', { language: 'es-ES', watch_region: 'ES' }),
-        tmdb('/watch/providers/tv', { language: 'es-ES', watch_region: 'ES' }),
+        tmdb('/watch/providers/movie', { language: IDIOMA[pais], watch_region: pais }),
+        tmdb('/watch/providers/tv', { language: IDIOMA[pais], watch_region: pais }),
       ])
-      return Response.json({ plataformas: listaDePlataformas(peliculas, series) })
+      return Response.json({ plataformas: listaDePlataformas(peliculas, series, pais) })
     }
 
     const tipo = tipoDe(cuerpo)
@@ -228,7 +231,7 @@ export async function POST(request: Request): Promise<Response> {
     if (accion === 'buscar') {
       const texto = typeof cuerpo.texto === 'string' ? cuerpo.texto.replace(/\s+/g, ' ').trim() : ''
       if (texto.length < 2 || texto.length > 100) return error('Escribe el título (entre 2 y 100 letras).', 400)
-      const json = await tmdb(`/search/${segmento(tipo)}`, { query: texto, language: 'es-ES', include_adult: 'false', page: '1' })
+      const json = await tmdb(`/search/${segmento(tipo)}`, { query: texto, language: IDIOMA[pais], include_adult: 'false', page: '1' })
       const resultados = resultadosDe(json, tipo).slice(0, 8)
       console.log('Para ver: búsqueda', { resultados: resultados.length })
       return Response.json({ resultados })
@@ -237,17 +240,17 @@ export async function POST(request: Request): Promise<Response> {
     if (accion === 'detalle') {
       const id = cuerpo.tmdb_id
       if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) return error('Falta cuál.', 400)
-      const json = await tmdb(`/${segmento(tipo)}/${id}`, { language: 'es-ES', append_to_response: 'watch/providers' })
+      const json = await tmdb(`/${segmento(tipo)}/${id}`, { language: IDIOMA[pais], append_to_response: 'watch/providers' })
       const resultado = aResultado(json, tipo)
       if (!resultado) return error('No encontramos ese título en TMDB.', 404)
       const proveedores = json && typeof json === 'object' ? (json as Record<string, unknown>)['watch/providers'] : null
-      return Response.json({ resultado: { ...resultado, plataformas: plataformasDe(proveedores) } })
+      return Response.json({ resultado: { ...resultado, plataformas: plataformasDe(proveedores, pais) } })
     }
 
     const filtros = filtrosDe(cuerpo, tipo)
     const fuera = enteros(cuerpo.excluir, 1000)
     if (!filtros || !fuera) return error('La petición no es válida. Recarga la app y prueba otra vez.', 400)
-    const hoy = ahoraEnEspana().dia
+    const hoy = ahoraEn(pais).dia
 
     if (accion === 'sugerencias') {
       const basadas = enteros(cuerpo.basadas_en, 5)
@@ -257,13 +260,13 @@ export async function POST(request: Request): Promise<Response> {
       let lista: Resultado[]
       if (basadas.length > 0) {
         // Parecidas a lo que os gusta.
-        lista = primeroLosDeGenero(await recomendacionesDe(tipo, basadas, sinRepetir), generosDe(tipo, filtros.animos))
+        lista = primeroLosDeGenero(await recomendacionesDe(tipo, basadas, sinRepetir, pais), generosDe(tipo, filtros.animos))
       } else {
-        lista = resultadosDe(await tmdb(`/discover/${segmento(tipo)}`, parametrosDescubrir(filtros, hoy, pagina)), tipo).filter(
+        lista = resultadosDe(await tmdb(`/discover/${segmento(tipo)}`, parametrosDescubrir(filtros, hoy, pais, pagina)), tipo).filter(
           (r) => !sinRepetir.has(r.tmdb_id),
         )
       }
-      const resultados = await terminar(lista, filtros, basadas.length > 0)
+      const resultados = await terminar(lista, filtros, basadas.length > 0, pais)
       console.log('Para ver: sugerencias', { tipo, gustos: basadas.length > 0, resultados: resultados.length })
       return Response.json({ resultados })
     }
@@ -299,7 +302,7 @@ export async function POST(request: Request): Promise<Response> {
       // Si nombra títulos («como Fleabag»), se buscan y se piden sus parecidos.
       const referencias: Resultado[] = []
       for (const titulo of peticion.parecidoA) {
-        const encontrado = resultadosDe(await tmdb(`/search/${segmento(tipo)}`, { query: titulo, language: 'es-ES', include_adult: 'false' }), tipo)[0]
+        const encontrado = resultadosDe(await tmdb(`/search/${segmento(tipo)}`, { query: titulo, language: IDIOMA[pais], include_adult: 'false' }), tipo)[0]
         if (encontrado) referencias.push(encontrado)
       }
       let lista: Resultado[] = []
@@ -309,6 +312,7 @@ export async function POST(request: Request): Promise<Response> {
             tipo,
             referencias.map((r) => r.tmdb_id),
             new Set(fuera),
+            pais,
           ),
           generosDe(tipo, peticion.animos),
         )
@@ -316,11 +320,11 @@ export async function POST(request: Request): Promise<Response> {
       const sonParecidas = lista.length > 0
       // Si no nombra ninguno (o no se encuentran), con los filtros.
       if (!sonParecidas) {
-        lista = resultadosDe(await tmdb(`/discover/${segmento(tipo)}`, parametrosDescubrir(conPeticion, hoy)), tipo).filter(
+        lista = resultadosDe(await tmdb(`/discover/${segmento(tipo)}`, parametrosDescubrir(conPeticion, hoy, pais)), tipo).filter(
           (r) => !fuera.includes(r.tmdb_id),
         )
       }
-      const resultados = await terminar(lista, conPeticion, sonParecidas)
+      const resultados = await terminar(lista, conPeticion, sonParecidas, pais)
       console.log('Para ver: con palabras', { tipo, referencias: referencias.length, resultados: resultados.length })
       return Response.json({
         resultados,

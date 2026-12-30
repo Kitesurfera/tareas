@@ -3,9 +3,10 @@
 // elegido nada, lo de siempre: el aviso diario a las 8:00, sin aviso por la
 // tarde, todos los días y con el resumen del domingo).
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { paisPorPersona, type Pais } from './pais.js'
 
 export type AjustesAvisos = {
-  // Hora del aviso diario (6 a 23, hora de España).
+  // Hora del aviso diario (6 a 23, en la hora de su país).
   hora: number
   // Segundo aviso por la tarde, solo si queda algo de hoy.
   tarde: boolean
@@ -77,9 +78,11 @@ export function leerAjustes(fila: Partial<AjustesAvisos> | null | undefined): Aj
 
 const COLUMNAS = 'user_id, hora, tarde, hora_tarde, dias_libres, pausa_hasta, resumen_semanal'
 
-// Los ajustes de cada móvil (id del móvil → ajustes de su dueña). Si aún no
+// Los ajustes de cada móvil y su país (id del móvil → los de su dueña). Si aún no
 // se ha ejecutado el SQL de los ajustes, todo el mundo con lo de siempre.
-export async function ajustesPorMovil(supabase: SupabaseClient, soloUsuario?: string): Promise<Map<string, AjustesAvisos>> {
+export type AjustesMovil = AjustesAvisos & { pais: Pais }
+
+export async function ajustesPorMovil(supabase: SupabaseClient, soloUsuario?: string): Promise<Map<string, AjustesMovil>> {
   let moviles = supabase.from('avisos_push').select('id, user_id')
   let ajustes = supabase.from('ajustes_avisos').select(COLUMNAS)
   if (soloUsuario) {
@@ -91,9 +94,11 @@ export async function ajustesPorMovil(supabase: SupabaseClient, soloUsuario?: st
   if (a.error) console.error('Ajustes de avisos: no se pudieron leer, se usa lo de siempre', a.error.code)
   const porPersona = new Map<string, AjustesAvisos>()
   for (const fila of (a.data ?? []) as (Partial<AjustesAvisos> & { user_id: string })[]) porPersona.set(fila.user_id, leerAjustes(fila))
-  const porMovil = new Map<string, AjustesAvisos>()
-  for (const movil of (m.data ?? []) as { id: string; user_id: string }[]) {
-    porMovil.set(movil.id, porPersona.get(movil.user_id) ?? AJUSTES_POR_DEFECTO)
+  const lista = (m.data ?? []) as { id: string; user_id: string }[]
+  const paises = await paisPorPersona(supabase, [...new Set(lista.map((movil) => movil.user_id))])
+  const porMovil = new Map<string, AjustesMovil>()
+  for (const movil of lista) {
+    porMovil.set(movil.id, { ...(porPersona.get(movil.user_id) ?? AJUSTES_POR_DEFECTO), pais: paises.get(movil.user_id) ?? 'ES' })
   }
   return porMovil
 }

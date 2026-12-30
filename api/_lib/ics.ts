@@ -57,6 +57,7 @@ export function crearCalendario(opciones: {
   nombre: string
   descripcion: string
   eventos: EventoCalendario[]
+  zona?: string
   ahora?: Date
 }): string {
   const sello = marcaDeTiempo(opciones.ahora ?? new Date())
@@ -68,7 +69,7 @@ export function crearCalendario(opciones: {
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapar(opciones.nombre)}`,
     `X-WR-CALDESC:${escapar(opciones.descripcion)}`,
-    'X-WR-TIMEZONE:Europe/Madrid',
+    `X-WR-TIMEZONE:${opciones.zona ?? 'Europe/Madrid'}`,
     // Pedimos que se actualice cada hora (cada app decide al final).
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
     'X-PUBLISHED-TTL:PT1H',

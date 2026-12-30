@@ -8,8 +8,9 @@
 // - Si está desactivado, el calendario sale vacío; si el enlace no existe
 //   (o se cambió), responde 404.
 // - En el registro no se apunta nada de nadie.
-import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
+import { supabaseServidor } from './_lib/avisos.js'
 import { crearCalendario, type EventoCalendario } from './_lib/ics.js'
+import { ahoraEn, leerPais, ZONAS } from './_lib/pais.js'
 
 type Respuesta =
   | { estado: 'desconocido' }
@@ -17,6 +18,7 @@ type Respuesta =
   | {
       estado: 'activo'
       hoy: string
+      pais?: string
       hogar: string | null
       tareas: { id: string; titulo: string; fecha: string }[]
       planes: { id: string; titulo: string; fecha: string }[]
@@ -59,7 +61,8 @@ export async function GET(request: Request): Promise<Response> {
     )
   }
 
-  const hoy = datos.hoy || ahoraEnEspana().dia
+  const pais = leerPais(datos.pais)
+  const hoy = datos.hoy || ahoraEn(pais).dia
   const eventos: EventoCalendario[] = [
     ...datos.tareas.map((t) => {
       // Lo atrasado sale hoy (así el calendario lo vuelve a avisar).
@@ -86,6 +89,7 @@ export async function GET(request: Request): Promise<Response> {
       nombre: datos.hogar ? `Tareas · ${datos.hogar}` : 'Tareas',
       descripcion: 'Tus tareas con fecha, las que no son de nadie y los planes. Con aviso a las 8:00.',
       eventos,
+      zona: ZONAS[pais],
     }),
     { headers: CABECERAS },
   )

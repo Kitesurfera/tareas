@@ -59,8 +59,8 @@ Devuelve:
   casa (limpieza, compras de casa, arreglos, basura, cocina, lavadora),
   mascota (veterinario, pienso, paseos, vacunas o cualquier cosa de un animal),
   plantas (regar, abonar, trasplantar, podar),
-  coche (coche, moto, furgo o furgoneta, ITV, taller, ruedas, gasolina, aparcamiento),
-  papeleo (seguros, impuestos, bancos, citas médicas, documentos, renovaciones, facturas, recibos),
+  coche (coche, moto, auto, furgo o furgoneta, ITV, VTV, patente, taller, ruedas, gasolina, aparcamiento),
+  papeleo (seguros, impuestos, monotributo, expensas, bancos, citas médicas, documentos, renovaciones, facturas, recibos),
   otros (lo demás: regalos, cumpleaños, llamadas, planes…).
 - «responsable»: el nombre exacto, de la lista del hogar, de quien se encarga si lo dice («que lo haga Bea»; «me toca a mí», «lo hago yo» → quien escribe); «nadie» si dice que no es de nadie en concreto o que lo haga cualquiera; null si no lo dice.
 - «mascota»: el nombre exacto, de la lista de mascotas, si la tarea es de una de ellas; si no, null.
