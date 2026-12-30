@@ -2,6 +2,7 @@ import { diasHasta, hoyComoTexto } from './fechas'
 import { prepararFoto } from './fotos'
 import { supabase } from './supabase'
 import { infoTipo, type TipoTratamiento, type Tratamiento } from './tipos'
+import { mensajeDeFuera } from './voseo'
 
 // Lo que devuelve el servidor (api/leer-cartilla) por cada fila de la cartilla.
 export type Lectura = {
@@ -140,6 +141,6 @@ export async function leerCartilla(archivos: File[]): Promise<ResultadoLectura> 
     body: JSON.stringify({ paginas }),
   })
   const cuerpo = (await respuesta.json().catch(() => ({}))) as Partial<ResultadoLectura> & { error?: string }
-  if (!respuesta.ok) throw new Error(cuerpo.error ?? 'No se ha podido leer la cartilla. Prueba otra vez.')
+  if (!respuesta.ok) throw new Error(mensajeDeFuera(cuerpo.error) ?? 'No se ha podido leer la cartilla. Prueba otra vez.')
   return { tratamientos: cuerpo.tratamientos ?? [], aviso: cuerpo.aviso ?? null }
 }

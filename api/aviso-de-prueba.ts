@@ -40,7 +40,7 @@ export async function POST(request: Request): Promise<Response> {
   const loDeHoy = (hoy as LoDelDia[] | null)?.[0]
   let enviados = 0
   for (const movil of (moviles ?? []) as Movil[]) {
-    if (await enviarYLimpiar(supabase, movil, delDinero ?? (loDeHoy ? { ...avisoDelDia(loDeHoy, dia, 'manana'), tag: 'prueba' } : {
+    if (await enviarYLimpiar(supabase, movil, delDinero ?? (loDeHoy ? { ...avisoDelDia(loDeHoy, dia, 'manana', pais), tag: 'prueba' } : {
       title: '¡Los avisos funcionan! 🎉',
       body: `Hoy no te toca nada. Cada día a las ${hora}:00 te diremos lo que te toca.`,
       url: '/',

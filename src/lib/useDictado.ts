@@ -47,7 +47,7 @@ const MENSAJES: Record<string, string> = {
   'audio-capture': 'No encuentro el micrófono.',
   network: 'Para dictar hace falta conexión a internet.',
 }
-const NO_ARRANCA =
+const noArranca = () =>
   'El micrófono no ha arrancado. Pulsa 🎤 otra vez; si sigue sin ir, cierra la app del todo y vuelve a abrirla, o usa el micrófono del teclado.'
 
 // Cuánto se espera (en milisegundos) antes de cortar por nuestra cuenta.
@@ -302,7 +302,7 @@ export function useDictado(alTexto: (texto: string) => void) {
         void permisoPorContestar().then((preguntando) => {
           if (!vigente() || arrancado || oido) return
           if (preguntando) vigilarArranque()
-          else cortar(s, NO_ARRANCA)
+          else cortar(s, noArranca())
         })
       })
     vigilarArranque()

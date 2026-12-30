@@ -2,7 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { enviar, type Aviso, type Movil } from './avisos.js'
 import { AJUSTES_POR_DEFECTO, enPausa } from './horarios.js'
-import { ahoraEn, paisDelHogar } from './pais.js'
+import { ahoraEn, paisDelHogar, type Pais } from './pais.js'
 
 export type NotaPorAvisar = {
   id: string
@@ -13,10 +13,10 @@ export type NotaPorAvisar = {
   con_foto: boolean
 }
 
-export function avisoDeNota(nota: NotaPorAvisar): Aviso {
+export function avisoDeNota(nota: NotaPorAvisar, pais: Pais): Aviso {
   const texto = nota.texto.length > 160 ? `${nota.texto.slice(0, 157).trimEnd()}…` : nota.texto
   return {
-    title: `${nota.con_foto ? '📷' : '📝'} ${nota.autora} os ha dejado una nota`,
+    title: `${nota.con_foto ? '📷' : '📝'} ${nota.autora} ${pais === 'AR' ? 'les' : 'os'} ha dejado una nota`,
     body: nota.tarea_titulo ? `${texto}\n(${nota.tarea_titulo})` : texto,
     url: '/#/accesos',
     tag: `nota-${nota.id}`,
@@ -38,7 +38,8 @@ export async function avisarDeNotas(supabase: SupabaseClient, quien: string): Pr
     const { data: gente } = await supabase.from('miembros').select('user_id').eq('hogar_id', hogar)
     const personas = (gente ?? []).map((m) => m.user_id as string).filter((id) => id !== quien)
     if (personas.length === 0) continue
-    const { dia } = ahoraEn(await paisDelHogar(supabase, hogar))
+    const pais = await paisDelHogar(supabase, hogar)
+    const { dia } = ahoraEn(pais)
     const [{ data: ajustes }, { data: moviles }] = await Promise.all([
       supabase.from('ajustes_avisos').select('user_id, pausa_hasta').in('user_id', personas),
       supabase.from('avisos_push').select('id, user_id, endpoint, p256dh, auth').in('user_id', personas),
@@ -49,7 +50,7 @@ export async function avisarDeNotas(supabase: SupabaseClient, quien: string): Pr
     for (const movil of (moviles ?? []) as (Movil & { user_id: string })[]) {
       if (paradas.has(movil.user_id)) continue
       for (const nota of notas.filter((n) => n.hogar_id === hogar)) {
-        const resultado = await enviar(movil, avisoDeNota(nota))
+        const resultado = await enviar(movil, avisoDeNota(nota, pais))
         if (resultado === 'ok') avisados++
         if (resultado === 'borrar') {
           await supabase.from('avisos_push').delete().eq('id', movil.id)

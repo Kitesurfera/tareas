@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import type { Categoria } from './tipos'
+import { mensajeDeFuera } from './voseo'
 
 // Lo que devuelve el servidor (api/entender-tarea) para rellenar el formulario.
 export type TareaEntendida = {
@@ -41,7 +42,7 @@ export async function entenderTarea(
   }
   const cuerpo = (await respuesta.json().catch(() => ({}))) as Partial<TareaEntendida> & { error?: string }
   if (!respuesta.ok || !cuerpo.titulo) {
-    throw new Error(cuerpo.error ?? 'No se ha podido entender. Prueba otra vez o rellena la tarea a mano.')
+    throw new Error(mensajeDeFuera(cuerpo.error) ?? 'No se ha podido entender. Prueba otra vez o rellena la tarea a mano.')
   }
   return cuerpo as TareaEntendida
 }

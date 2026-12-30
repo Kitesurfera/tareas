@@ -26,8 +26,8 @@ type Fila = LoDelDia & { aviso_id: string; endpoint: string; p256dh: string; aut
 type Cuentas = { moviles: number; enviados: number; borrados: number; fallidos: number; error?: boolean }
 
 const TURNOS: Record<Turno | 'dinero', { funcion: string; opciones?: { tarde: boolean }; columna: string; aviso: (fila: Fila, dia: string, pais: Pais) => Aviso }> = {
-  manana: { funcion: 'aviso_del_dia', opciones: { tarde: false }, columna: 'ultimo_envio', aviso: (fila, dia) => avisoDelDia(fila, dia, 'manana') },
-  tarde: { funcion: 'aviso_del_dia', opciones: { tarde: true }, columna: 'ultimo_aviso_tarde', aviso: (fila, dia) => avisoDelDia(fila, dia, 'tarde') },
+  manana: { funcion: 'aviso_del_dia', opciones: { tarde: false }, columna: 'ultimo_envio', aviso: (fila, dia, pais) => avisoDelDia(fila, dia, 'manana', pais) },
+  tarde: { funcion: 'aviso_del_dia', opciones: { tarde: true }, columna: 'ultimo_aviso_tarde', aviso: (fila, dia, pais) => avisoDelDia(fila, dia, 'tarde', pais) },
   dinero: { funcion: 'aviso_de_las_cuentas', columna: 'ultimo_aviso_dinero', aviso: (_, dia, pais) => avisoDelDinero(dia, pais) },
 }
 

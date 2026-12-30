@@ -4,6 +4,7 @@ import { dibujoDinero } from './pais'
 import { cuandoToca, diasHasta, enMoneda, fechaCorta, hoyComoTexto, proximaRenovacion, sumarDias } from './fechas'
 import { cuandoFalta, proximasFechas, TIPOS_FECHA, type FechaEspecial } from './regalos'
 import { supabase } from './supabase'
+import { mensajeDeFuera } from './voseo'
 
 // El asistente del botón 🧠 (api/asistente): lo que dices → acciones para
 // revisar (como en la bandeja) y preguntas. Las preguntas las contesta la
@@ -44,7 +45,7 @@ export async function preguntarAlAsistente(texto: string, contexto: ContextoHoga
     throw new Error('Sin conexión. Prueba otra vez.')
   }
   const cuerpo = (await respuesta.json().catch(() => null)) as { acciones?: Propuesta[]; preguntas?: Pregunta[]; corrige?: boolean; error?: string } | null
-  if (!respuesta.ok || !cuerpo?.acciones) throw new Error(cuerpo?.error ?? 'Algo ha fallado. Prueba otra vez.')
+  if (!respuesta.ok || !cuerpo?.acciones) throw new Error(mensajeDeFuera(cuerpo?.error) ?? 'Algo ha fallado. Prueba otra vez.')
   return { acciones: cuerpo.acciones, preguntas: cuerpo.preguntas ?? [], corrige: cuerpo.corrige === true }
 }
 

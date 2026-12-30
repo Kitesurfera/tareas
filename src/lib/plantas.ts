@@ -3,6 +3,7 @@ import { hoyComoTexto } from './fechas'
 import { leerFichaGuardada, type FichaDeLaIA } from './libroBotanico'
 import { supabase } from './supabase'
 import type { TipoCuidado } from './tipos'
+import { mensajeDeFuera } from './voseo'
 
 // Frecuencias que se ofrecen como botones según el cuidado.
 export const FRECUENCIAS_CUIDADO: Record<TipoCuidado, number[]> = {
@@ -41,7 +42,7 @@ export async function buscarFichaConIA(plantaId: string, texto: string): Promise
       body: JSON.stringify({ modo: 'planta', texto }),
     })
     cuerpo = (await respuesta.json().catch(() => ({}))) as typeof cuerpo
-    if (!respuesta.ok) return { ficha: null, error: cuerpo.error ?? 'No se ha podido buscar. Prueba otra vez.' }
+    if (!respuesta.ok) return { ficha: null, error: mensajeDeFuera(cuerpo.error) ?? 'No se ha podido buscar. Prueba otra vez.' }
   } catch {
     return { ficha: null, error: 'Sin conexión. Prueba otra vez.' }
   }

@@ -10,6 +10,7 @@
 // nada. En el registro, solo números.
 import { enviar, supabaseServidor, type Aviso, type Movil } from './_lib/avisos.js'
 import { avisarDeNotas } from './_lib/notas.js'
+import { paisDelHogar } from './_lib/pais.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const error = (mensaje: string, status: number) => Response.json({ error: mensaje }, { status })
@@ -64,6 +65,7 @@ export async function POST(request: Request): Promise<Response> {
   const para = persona(p.para_miembro)
   if (!de || !para) return Response.json({ avisados: 0 })
   const n = p.tareas.length
+  const ar = (await paisDelHogar(supabase, p.hogar_id)) === 'AR'
 
   let destino: string | null = null
   let aviso: Aviso | null = null
@@ -75,7 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     columna = 'avisada_en'
     aviso = {
       title: `🙋 ${de.nombre_visible} no llega hoy`,
-      body: `${p.mensaje ? `${p.mensaje} · ` : ''}¿Te encargas de ${cosas(n)}? Toca para verlas 💚`,
+      body: `${p.mensaje ? `${p.mensaje} · ` : ''}¿Te ${ar ? 'encargás' : 'encargas'} de ${cosas(n)}? ${ar ? 'Tocá' : 'Toca'} para verlas 💚`,
       url: '/#/',
       tag: `ayuda-${p.id}`,
     }
@@ -85,8 +87,8 @@ export async function POST(request: Request): Promise<Response> {
     columna = 'respuesta_avisada_en'
     aviso =
       p.estado === 'aceptada'
-        ? { title: `💚 ${para.nombre_visible} se encarga`, body: `De ${n === 1 ? 'la tarea que le pediste' : `las ${n} cosas que le pediste`}. ¡Cuídate!`, url: '/#/', tag: `ayuda-${p.id}` }
-        : { title: `${para.nombre_visible} hoy tampoco puede`, body: 'Quizá otra persona de casa, o lo movéis a otro día.', url: '/#/', tag: `ayuda-${p.id}` }
+        ? { title: `💚 ${para.nombre_visible} se encarga`, body: `De ${n === 1 ? 'la tarea que le pediste' : `las ${n} cosas que le pediste`}. ¡${ar ? 'Cuidate' : 'Cuídate'}!`, url: '/#/', tag: `ayuda-${p.id}` }
+        : { title: `${para.nombre_visible} hoy tampoco puede`, body: `Quizá otra persona de casa, o lo ${ar ? 'mueven' : 'movéis'} a otro día.`, url: '/#/', tag: `ayuda-${p.id}` }
   }
   if (!destino || !aviso || !columna) return Response.json({ avisados: 0 })
 

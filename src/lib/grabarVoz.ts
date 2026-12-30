@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { mensajeDeFuera } from './voseo'
 
 // Dictar grabando. En el iPhone, el dictado del propio navegador deja de
 // funcionar a partir de la segunda vez (un fallo de Apple, aún sin
@@ -309,6 +310,6 @@ export async function pasarATexto(wav: Blob, senal?: AbortSignal): Promise<strin
     throw new Error('Para dictar hace falta conexión a internet.')
   }
   const cuerpo = (await respuesta.json().catch(() => null)) as { texto?: string; error?: string } | null
-  if (!respuesta.ok || typeof cuerpo?.texto !== 'string') throw new Error(cuerpo?.error ?? 'No se ha podido pasar a texto. Prueba otra vez.')
+  if (!respuesta.ok || typeof cuerpo?.texto !== 'string') throw new Error(mensajeDeFuera(cuerpo?.error) ?? 'No se ha podido pasar a texto. Prueba otra vez.')
   return cuerpo.texto
 }

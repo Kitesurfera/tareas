@@ -4,6 +4,7 @@ import { normalizar } from './importarPlanes'
 import { supabase } from './supabase'
 import type { Miembro } from './tipos'
 import { paisActual, type Pais } from './pais'
+import { mensajeDeFuera } from './voseo'
 
 // «🍿 Para ver»: vuestra lista de películas y series (tablas para_ver,
 // ganas_para_ver y ajustes_ver), el sorteo «¿Qué vemos?» y lo que se le
@@ -287,7 +288,7 @@ export async function pedirAlServidor<T>(cuerpo: Record<string, unknown>): Promi
     throw new Error('Sin conexión. Prueba otra vez.')
   }
   const datos = (await respuesta.json().catch(() => null)) as (T & { error?: string }) | null
-  if (!respuesta.ok || !datos) throw new Error(datos?.error ?? 'Algo ha fallado. Prueba otra vez.')
+  if (!respuesta.ok || !datos) throw new Error(mensajeDeFuera(datos?.error) ?? 'Algo ha fallado. Prueba otra vez.')
   return datos
 }
 

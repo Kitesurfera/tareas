@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { vosYUstedes } from './herramientas/vosYUstedes.ts'
 
 // Archivos de pdf.js para leer las imágenes de algunos PDF escaneados (JPEG
 // 2000 y JBIG2). Se publican en /pdfjs/ y solo se descargan si hacen falta.
@@ -23,6 +24,8 @@ function archivosDePdf(): Plugin {
 // y la PWA para poder instalar la app en el móvil.
 export default defineConfig({
   plugins: [
+    // En Argentina, «vos» y «ustedes».
+    vosYUstedes(),
     react(),
     tailwindcss(),
     archivosDePdf(),

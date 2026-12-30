@@ -1,3 +1,5 @@
+import { mensajeDeFuera } from './voseo'
+
 // Las funciones de la base de datos devuelven mensajes ya escritos en
 // español (por ejemplo "Ese código no existe…"). Si el error es otro
 // (sin conexión, etc.), enseñamos un mensaje genérico.
@@ -53,8 +55,8 @@ const TRADUCCIONES: [string, string][] = [
 
 export function mensajeDeError(error: { message?: string } | null): string {
   const texto = error?.message ?? ''
-  if (MENSAJES_PROPIOS.some((inicio) => texto.startsWith(inicio))) return texto
+  if (MENSAJES_PROPIOS.some((inicio) => texto.startsWith(inicio))) return mensajeDeFuera(texto)
   const traduccion = TRADUCCIONES.find(([trozo]) => texto.includes(trozo))
-  if (traduccion) return traduccion[1]
-  return 'Algo ha fallado. Comprueba tu conexión e inténtalo de nuevo.'
+  if (traduccion) return mensajeDeFuera(traduccion[1])
+  return mensajeDeFuera('Algo ha fallado. Comprueba tu conexión e inténtalo de nuevo.')
 }
