@@ -7,6 +7,7 @@ import type { UnidadRepetir } from './repetir'
 import { supabase } from './supabase'
 import type { Categoria, TipoTratamiento } from './tipos'
 import type { TipoDocumento } from './documentos'
+import { mensajeDeFuera } from './voseo'
 
 // «🧠 Vaciar la cabeza»: tu bandeja privada (tabla bandeja) y el reparto
 // con la IA (api/asistente, con modo «repartir»). La IA solo propone: aquí se guarda cada
@@ -205,7 +206,7 @@ export async function repartir(notas: NotaBandeja[], contexto: ContextoHogar): P
     throw new Error('Sin conexión. Prueba otra vez.')
   }
   const cuerpo = (await respuesta.json().catch(() => null)) as { propuestas?: Propuesta[]; error?: string } | null
-  if (!respuesta.ok || !cuerpo?.propuestas) throw new Error(cuerpo?.error ?? 'Algo ha fallado. Prueba otra vez.')
+  if (!respuesta.ok || !cuerpo?.propuestas) throw new Error(mensajeDeFuera(cuerpo?.error) ?? 'Algo ha fallado. Prueba otra vez.')
   return cuerpo.propuestas
 }
 

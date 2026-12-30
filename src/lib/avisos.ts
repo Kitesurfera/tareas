@@ -1,6 +1,7 @@
 import type { AjustesAvisos } from './ajustesAvisos'
 import { ir } from './ruta'
 import { supabase } from './supabase'
+import { mensajeDeFuera } from './voseo'
 
 // Avisos en el móvil (notificaciones). Funcionan con el service worker de
 // la PWA. En iPhone solo funcionan con la app instalada en la pantalla de
@@ -91,7 +92,7 @@ export async function probarAviso(tipo?: 'semana' | 'dinero'): Promise<number> {
     body: JSON.stringify(tipo ? { tipo } : {}),
   })
   const cuerpo = (await respuesta.json().catch(() => ({}))) as { enviados?: number; error?: string }
-  if (!respuesta.ok) throw new Error(cuerpo.error ?? 'No se ha podido mandar el aviso de prueba.')
+  if (!respuesta.ok) throw new Error(mensajeDeFuera(cuerpo.error) ?? 'No se ha podido mandar el aviso de prueba.')
   return cuerpo.enviados ?? 0
 }
 
@@ -118,7 +119,7 @@ export async function estadoDelAvisoDiario(): Promise<EstadoAvisoDiario> {
     headers: { Authorization: `Bearer ${token}` },
   })
   const cuerpo = (await respuesta.json().catch(() => ({}))) as Partial<EstadoAvisoDiario> & { error?: string }
-  if (!respuesta.ok) throw new Error(cuerpo.error ?? 'No se ha podido comprobar el aviso diario.')
+  if (!respuesta.ok) throw new Error(mensajeDeFuera(cuerpo.error) ?? 'No se ha podido comprobar el aviso diario.')
   return cuerpo as EstadoAvisoDiario
 }
 

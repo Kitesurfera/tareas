@@ -26,6 +26,9 @@ export function recordarPaisDelEncargo(pais: Pais | null | undefined): void {
 }
 export const paisActual = (): Pais => delHogar ?? delEncargo ?? 'ES'
 
+// Lo usan las frases con «vos» y «ustedes» (herramientas/vosYUstedes.ts).
+export const enArgentina = () => paisActual() === 'AR'
+
 // Una cosa en España y otra en Argentina.
 export const segunPais = <T>(espana: T, argentina: T, pais: Pais = paisActual()): T => (pais === 'AR' ? argentina : espana)
 

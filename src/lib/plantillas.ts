@@ -5,6 +5,7 @@ import { paisActual, segunPais, type Pais } from './pais'
 import type { Plan } from './planes'
 import { supabase } from './supabase'
 import type { Categoria, Miembro } from './tipos'
+import { mensajeDeFuera } from './voseo'
 
 // 📋 Plantillas de tareas (tablas plantillas y preparativos). Una plantilla
 // es una lista de tareas con «cuántos días antes o después» del día clave;
@@ -55,7 +56,7 @@ export const GRUPOS: { id: GrupoPlantilla; titulo: string }[] = [
 type Sugerida = { slug: string; grupo: Exclude<GrupoPlantilla, 'vuestras'>; nombre: string; dibujo: string; pregunta: string; fija?: { mes: number; dia: number }; tareas: [string, Categoria, number][] }
 
 // Las sugeridas: [título, categoría, días] (negativo = antes del día clave).
-const SUGERIDAS_BASE: Sugerida[] = [
+const sugeridasBase = (): Sugerida[] => [
   // --- Casa y familia
   {
     slug: 'mudanza', grupo: 'casa', nombre: 'Mudanza', dibujo: '📦', pregunta: '¿Cuándo es la mudanza?',
@@ -457,7 +458,7 @@ const EN_ARGENTINA: Record<string, Partial<Pick<Sugerida, 'nombre' | 'dibujo' | 
 }
 
 const armar = (pais: Pais): Plantilla[] =>
-  SUGERIDAS_BASE.map((s) => ({ ...s, ...(pais === 'AR' ? EN_ARGENTINA[s.slug] : undefined) })).map((s) => ({
+  sugeridasBase().map((s) => ({ ...s, ...(pais === 'AR' ? EN_ARGENTINA[s.slug] : undefined) })).map((s) => ({
     clave: `s-${s.slug}`,
     id: null,
     nombre: s.nombre,
@@ -467,10 +468,11 @@ const armar = (pais: Pais): Plantilla[] =>
     fija: s.fija,
     tareas: s.tareas.map(([titulo, categoria, dias]) => ({ titulo, categoria, dias })),
   }))
-const SUGERIDAS: Record<Pais, Plantilla[]> = { ES: armar('ES'), AR: armar('AR') }
+// Se arman la primera vez que hacen falta, cuando ya se sabe el país.
+const armadas: Partial<Record<Pais, Plantilla[]>> = {}
 
 // Las sugeridas de vuestro país.
-export const sugeridas = (pais: Pais = paisActual()): Plantilla[] => SUGERIDAS[pais]
+export const sugeridas = (pais: Pais = paisActual()): Plantilla[] => (armadas[pais] ??= armar(pais))
 
 export const slugDe = (clave: string) => (clave.startsWith('s-') ? clave.slice(2) : null)
 
@@ -714,7 +716,7 @@ export async function plantillaConIA(texto: string): Promise<{ plantilla: Planti
       body: JSON.stringify({ texto }),
     })
     const cuerpo = (await respuesta.json().catch(() => ({}))) as { plantilla?: PlantillaParaGuardar; error?: string }
-    if (!respuesta.ok || !cuerpo.plantilla) return { plantilla: null, error: cuerpo.error ?? 'La IA no ha podido hacer la plantilla. Prueba otra vez.' }
+    if (!respuesta.ok || !cuerpo.plantilla) return { plantilla: null, error: mensajeDeFuera(cuerpo.error) ?? 'La IA no ha podido hacer la plantilla. Prueba otra vez.' }
     return { plantilla: cuerpo.plantilla, error: null }
   } catch {
     return { plantilla: null, error: 'Sin conexión. Prueba otra vez.' }
