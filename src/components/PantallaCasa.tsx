@@ -35,7 +35,7 @@ export function PantallaCasa({ hogarId, miUserId }: Props) {
             <SeccionPlantas nombres={nombres} />
           </div>
           <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
-            <SeccionHijos />
+            <SeccionHijos nombres={nombres} />
             <ListaCompra hogarId={hogarId} nombres={nombres} />
           </div>
         </div>

@@ -23,6 +23,18 @@ export function avisoDeNota(nota: NotaPorAvisar, pais: Pais): Aviso {
   }
 }
 
+// Los móviles de esas personas, sin los de quien tiene los avisos en pausa.
+export async function movilesDe(supabase: SupabaseClient, personas: string[], dia: string): Promise<Movil[]> {
+  const [{ data: ajustes }, { data: moviles }] = await Promise.all([
+    supabase.from('ajustes_avisos').select('user_id, pausa_hasta').in('user_id', personas),
+    supabase.from('avisos_push').select('id, user_id, endpoint, p256dh, auth').in('user_id', personas),
+  ])
+  const paradas = new Set(
+    (ajustes ?? []).filter((a) => enPausa({ ...AJUSTES_POR_DEFECTO, pausa_hasta: a.pausa_hasta as string | null }, dia)).map((a) => a.user_id as string),
+  )
+  return ((moviles ?? []) as (Movil & { user_id: string })[]).filter((m) => !paradas.has(m.user_id))
+}
+
 // Avisa a la gente de la casa de las notas que «quien» acaba de dejar. La
 // base de datos dice cuáles son y las apunta antes de mandar nada: así cada
 // una avisa una sola vez. A quien tiene los avisos en pausa, no le llega.
@@ -39,16 +51,7 @@ export async function avisarDeNotas(supabase: SupabaseClient, quien: string): Pr
     const personas = (gente ?? []).map((m) => m.user_id as string).filter((id) => id !== quien)
     if (personas.length === 0) continue
     const pais = await paisDelHogar(supabase, hogar)
-    const { dia } = ahoraEn(pais)
-    const [{ data: ajustes }, { data: moviles }] = await Promise.all([
-      supabase.from('ajustes_avisos').select('user_id, pausa_hasta').in('user_id', personas),
-      supabase.from('avisos_push').select('id, user_id, endpoint, p256dh, auth').in('user_id', personas),
-    ])
-    const paradas = new Set(
-      (ajustes ?? []).filter((a) => enPausa({ ...AJUSTES_POR_DEFECTO, pausa_hasta: a.pausa_hasta as string | null }, dia)).map((a) => a.user_id as string),
-    )
-    for (const movil of (moviles ?? []) as (Movil & { user_id: string })[]) {
-      if (paradas.has(movil.user_id)) continue
+    for (const movil of await movilesDe(supabase, personas, ahoraEn(pais).dia)) {
       for (const nota of notas.filter((n) => n.hogar_id === hogar)) {
         const resultado = await enviar(movil, avisoDeNota(nota, pais))
         if (resultado === 'ok') avisados++

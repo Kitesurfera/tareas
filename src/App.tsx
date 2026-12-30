@@ -61,6 +61,8 @@ import { PantallaPreparativos } from './components/PantallaPreparativos'
 import { botonCabecera } from './components/estilos'
 import { TarjetaPlanes } from './components/TarjetaPlanes'
 import { FormularioHijo } from './components/FormularioHijo'
+import { FormularioHorario } from './components/FormularioHorario'
+import { PantallaRecogidas } from './components/PantallaRecogidas'
 import { PantallaHijo } from './components/PantallaHijo'
 import { PantallaDocumento } from './components/PantallaDocumento'
 import { FormularioDocumento } from './components/FormularioDocumento'
@@ -311,6 +313,8 @@ function App() {
     //   #/mascotas/<id>/cartilla             → leer la cartilla con fotos
     //   #/tratamientos/<id>/editar           → editar tratamiento
     //   #/hijos/nuevo · #/hijos/<id> · #/hijos/<id>/editar → fichas de los hijos
+    //   #/hijos/<id>/horario/nuevo/<cole|actividad> · #/hijos/<id>/horario/<horario>
+    //   #/recogidas(/<día>)                  → 🎒 quién lleva y recoge cada día
     //   #/tareas                             → lista de tareas
     //   #/tareas/nueva                       → nueva tarea
     //   #/tareas/<id>/editar                 → editar tarea
@@ -361,6 +365,16 @@ function App() {
     }
     if (partes[0] === 'hijos' && partes[1] && partes[2] === 'editar') {
       return <FormularioHijo key={partes[1]} hogarId={yo.hogar.id} id={partes[1]} />
+    }
+    if (partes[0] === 'hijos' && partes[1] && partes[2] === 'horario' && partes[3]) {
+      return partes[3] === 'nuevo' ? (
+        <FormularioHorario key={ruta} hogarId={yo.hogar.id} hijoId={partes[1]} tipo={partes[4] === 'actividad' ? 'actividad' : 'cole'} />
+      ) : (
+        <FormularioHorario key={partes[3]} hogarId={yo.hogar.id} hijoId={partes[1]} id={partes[3]} />
+      )
+    }
+    if (partes[0] === 'recogidas') {
+      return <PantallaRecogidas key={partes[1]} {...comun} dia={/^\d{4}-\d{2}-\d{2}$/.test(partes[1] ?? '') ? partes[1] : undefined} />
     }
     if (partes[0] === 'hijos' && partes[1] && !partes[2]) {
       return <PantallaHijo key={partes[1]} id={partes[1]} {...comun} />

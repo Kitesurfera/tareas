@@ -2,6 +2,7 @@
 // aviso programado y el botón «Probar el resumen del domingo»).
 // OJO: se ejecuta en el SERVIDOR (funciones de Vercel), nunca en el móvil.
 import type { Aviso } from './avisos.js'
+import { lineaDeLaSemana } from './cole.js'
 import { enDinero, type Pais } from './pais.js'
 
 // Lo que devuelve resumen_de_la_semana para cada móvil.
@@ -16,6 +17,9 @@ export type CuentasSemana = {
   fuera: string[] | null
   yo_fuera: boolean
   dias_sin_nadie: number
+  // 🎒 Llevar y recoger a los hijos.
+  trayectos_tuyos?: number
+  trayectos_sin_decidir?: number
 }
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
@@ -47,7 +51,7 @@ function personas(nombres: string[]): string {
 }
 
 export function hayAlgo(c: CuentasSemana): boolean {
-  return c.tareas + c.planes + c.renovaciones + c.documentos + c.dias_sin_nadie > 0 || c.yo_fuera || (c.fuera?.length ?? 0) > 0
+  return c.tareas + c.planes + c.renovaciones + c.documentos + c.dias_sin_nadie + (c.trayectos_tuyos ?? 0) + (c.trayectos_sin_decidir ?? 0) > 0 || c.yo_fuera || (c.fuera?.length ?? 0) > 0
 }
 
 // «📆 Vuestra semana del 30 nov al 6 dic»
@@ -71,6 +75,9 @@ export function avisoDeLaSemana(c: CuentasSemana, lunes: string, pais: Pais): Av
   }
   if (c.documentos > 0) cosas.push(c.documentos === 1 ? '1 documento caduca' : `${c.documentos} documentos caducan`)
   if (cosas.length > 0) lineas.push(cosas.join(' · '))
+
+  const cole = lineaDeLaSemana(c.trayectos_tuyos ?? 0, c.trayectos_sin_decidir ?? 0, pais)
+  if (cole) lineas.push(cole)
 
   const casa: string[] = []
   const fuera = [...(c.fuera ?? []), ...(c.yo_fuera ? ['tú'] : [])]

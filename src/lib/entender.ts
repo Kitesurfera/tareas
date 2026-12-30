@@ -16,7 +16,7 @@ export type Entendido = { acciones: Propuesta[]; preguntas: Pregunta[] }
 
 // Sin tildes y en minúsculas, letra a letra: así cada posición coincide con
 // la del texto original y se puede recortar sin perder las tildes.
-const simple = (texto: string) => [...texto].map((c) => c.normalize('NFD')[0].toLowerCase()[0] ?? c).join('')
+export const simple = (texto: string) => [...texto].map((c) => c.normalize('NFD')[0].toLowerCase()[0] ?? c).join('')
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 const DIA = `(?:${DIAS.join('|')})`
@@ -66,6 +66,13 @@ function pregunta(t: string, original: string, c: ContextoHogar, hoy: string, ul
   if (es('cuanto (?:pagamos|gastamos|pago|gasto|nos gastamos|me gasto)(?: al mes| al ano)? (?:de|en) (?:los |las )?(?:seguros|suscripciones)(?: y (?:los |las )?(?:seguros|suscripciones))?(?: al mes| al ano)?')) return { tipo: 'gasto' }
   if (es('que planes (?:hay|tenemos)|(?:nuestros |los )?proximos planes')) return { tipo: 'planes' }
   if (es('que (?:vemos|podemos ver|podriamos ver)(?: hoy| esta noche| en la tele)?|que (?:peli|pelicula|serie) (?:vemos|podemos ver)(?: hoy| esta noche)?')) return { tipo: 'que_ver' }
+  // 🎒 «¿Quién recoge a Lea hoy?», «¿quién lleva mañana a los nenes?».
+  if (es(`(?:a )?quien (?:le toca )?(?:va a |pasa a |tiene que )?(llevar?|recoger?|buscar?)(?: (${CUANDO}))?(?: a (.+?))?(?: (?:al cole|al colegio|al jardin|a la guarderia|a la escuela|del cole|del colegio))?(?: (${CUANDO}))?`)) {
+    const nombre = m![3]
+    const hijo = nombre && !/^(?:los |las )?(?:ninos|ninas|nenes|nenas|chicos|chicas|hijos|hijas|peques)$|^(?:el|la) (?:nino|nina|nene|nena|peque)$/.test(nombre) ? nombre : null
+    // «¿Quién lleva la compra?» no es de esto.
+    if (hijo === null || (/^[a-z]+$/.test(hijo) && !c.mascotas.some((x) => suenaIgual(simple(x.nombre), hijo)))) return { tipo: 'cole', momento: /^llev/.test(m![1]) ? 'llevar' : 'recoger', hijo, ...rango(m![2] ?? m![4] ?? 'hoy', hoy) }
+  }
   if (es('quien esta de viaje|que viajes (?:hay|tenemos)|(?:los )?proximos viajes')) return { tipo: 'viajes' }
   if (es('(?:los |las )?proxim[oa]s (?:cumpleanos|cumples|fechas(?: especiales)?)|que (?:cumpleanos|cumples) (?:hay|vienen|tenemos)(?: pronto)?|de quien es el proximo (?:cumpleanos|cumple)')) return { tipo: 'fechas' }
   if (es('cuanto pesa (?:el |la )?(.+)')) {
