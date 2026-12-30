@@ -4,6 +4,7 @@ import { cuandoToca, fechaLarga } from '../lib/fechas'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { useHijos } from '../lib/hijos'
+import { palabras } from '../lib/pais'
 import { CATEGORIAS, CATEGORIA_HIJOS, rutaDeOrigen, type Categoria, type Tarea } from '../lib/tipos'
 import { useMascotasDelHogar } from '../lib/useMascotasDelHogar'
 import { useMiembros } from '../lib/useMiembros'
@@ -189,7 +190,7 @@ function Formulario({ hogarId, miUserId, tarea }: Comun & { tarea?: Tarea }) {
             className={campo}
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
-            placeholder="Por ejemplo: Renovar el seguro del coche"
+            placeholder={`Por ejemplo: Renovar el seguro del ${palabras().coche.toLowerCase()}`}
             maxLength={120}
             required
           />

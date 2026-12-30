@@ -1,5 +1,5 @@
 import type { TipoSalud } from './hijos'
-import type { Pais } from './pais'
+import { palabras, type Pais } from './pais'
 
 export type Hogar = {
   id: string
@@ -79,7 +79,7 @@ export const CATEGORIAS: { valor: Categoria; texto: string; dibujo: string }[] =
   { valor: 'casa', texto: 'Casa', dibujo: '🏠' },
   { valor: 'mascota', texto: 'Mascota', dibujo: '🐾' },
   { valor: 'plantas', texto: 'Plantas', dibujo: '🪴' },
-  { valor: 'coche', texto: 'Coche', dibujo: '🚗' },
+  { valor: 'coche', get texto() { return palabras().coche }, dibujo: '🚗' },
   { valor: 'papeleo', texto: 'Papeleo', dibujo: '📄' },
   { valor: 'otros', texto: 'Otros', dibujo: '📌' },
 ]
@@ -189,7 +189,7 @@ export const RUTINAS_HABITUALES: { nombre: string; dias: number }[] = [
   { nombre: 'Fregar el suelo', dias: 7 },
   { nombre: 'Regar las plantas', dias: 4 },
   { nombre: 'Cambiar las sábanas', dias: 14 },
-  { nombre: 'Limpiar la nevera', dias: 30 },
+  { get nombre() { return `Limpiar la ${palabras().nevera}` }, dias: 30 },
 ]
 
 export type ArticuloCompra = {

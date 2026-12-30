@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { mensajeDeError } from './errores'
 import { hoyComoTexto, sumarDias } from './fechas'
 import { supabase } from './supabase'
+import { moneda } from './pais'
 
 // Planes: vuestra base de datos de planes por categorías, el generador al
 // azar y el calendario (tablas categorias_plan, planes y agenda_planes).
@@ -90,9 +91,9 @@ export const ENERGIAS: { valor: Energia; texto: string; dibujo: string }[] = [
 ]
 export const PRECIOS: { valor: Precio; texto: string }[] = [
   { valor: 'gratis', texto: 'Gratis' },
-  { valor: 'barato', texto: '€' },
-  { valor: 'medio', texto: '€€' },
-  { valor: 'caro', texto: '€€€' },
+  { valor: 'barato', get texto() { return moneda() } },
+  { valor: 'medio', get texto() { return moneda().repeat(2) } },
+  { valor: 'caro', get texto() { return moneda().repeat(3) } },
 ]
 export const DURACIONES: { valor: Duracion; texto: string }[] = [
   { valor: 'rato', texto: 'Un rato' },

@@ -7,9 +7,10 @@
 // - Las fotos NO se guardan en ningún sitio: se mandan a la IA y se olvidan.
 // - Solo puede usarlo alguien con sesión y con hogar.
 // - Máximo de lecturas al día por hogar, para no gastar el cupo gratuito.
-import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
+import { supabaseServidor } from './_lib/avisos.js'
 import { INSTRUCCIONES, validarResultado } from './_lib/cartilla.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error, type ParteDelMensaje } from './_lib/ia.js'
+import { ahoraEn, paisDelHogar } from './_lib/pais.js'
 
 // De una vez: si hay más (un PDF entero), la app las manda por grupos.
 const MAX_PAGINAS = 8
@@ -84,6 +85,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // 5. Se las pasamos a la IA.
+  const hoy = ahoraEn(await paisDelHogar(supabase, miembro.hogar_id)).dia
   const contenido: ParteDelMensaje[] = []
   paginas.forEach((pagina, i) => {
     contenido.push({ type: 'text', text: `Foto ${i + 1}:` })
@@ -91,7 +93,7 @@ export async function POST(request: Request): Promise<Response> {
   })
   contenido.push({
     type: 'text',
-    text: `Hoy es ${ahoraEnEspana().dia}. Lee estas ${paginas.length} fotos de la cartilla y devuelve sus vacunas y tratamientos. Contesta solo con el JSON.`,
+    text: `Hoy es ${hoy}. Lee estas ${paginas.length} fotos de la cartilla y devuelve sus vacunas y tratamientos. Contesta solo con el JSON.`,
   })
   const respuesta = await preguntarALaIA({
     etiqueta: 'Cartilla',

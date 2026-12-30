@@ -6,6 +6,7 @@ import { fechaCorta } from '../lib/fechas'
 import { MESES, TIPOS_FECHA } from '../lib/regalos'
 import { RAPIDAS, cadaCuanto } from '../lib/repetir'
 import { ir } from '../lib/ruta'
+import { moneda } from '../lib/pais'
 import { CATEGORIAS, TIPOS_TRATAMIENTO, type Categoria, type TipoTratamiento } from '../lib/tipos'
 import { campoBase } from './estilos'
 
@@ -327,7 +328,7 @@ export function TarjetaAccion({ b, contexto, datos, onCambiar, onSalir }: Props)
             </select>,
             'flex-1 basis-36',
           )}
-          {etiqueta('Importe (€)', <input className={pequeno} value={b.importe} onChange={(e) => onCambiar({ importe: e.target.value.replace(/[^\d,.]/g, '') })} inputMode="decimal" />, 'w-28')}
+          {etiqueta(`Importe (${moneda()})`, <input className={pequeno} value={b.importe} onChange={(e) => onCambiar({ importe: e.target.value.replace(/[^\d,.]/g, '') })} inputMode="decimal" />, 'w-28')}
           {etiqueta('Avisar (días antes)', <input className={pequeno} value={b.aviso} onChange={(e) => onCambiar({ aviso: e.target.value.replace(/\D/g, '').slice(0, 3) })} inputMode="numeric" placeholder="Sin aviso" />, 'w-36')}
         </div>
       )}

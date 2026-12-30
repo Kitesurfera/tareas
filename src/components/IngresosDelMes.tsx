@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import { comoTexto, leerImporte, nombreMes, type DatosDinero } from '../lib/dinero'
+import { moneda, segunPais } from '../lib/pais'
+import { comoTexto, leerImporte, MAX_GANADO, nombreMes, type DatosDinero } from '../lib/dinero'
 import { guardarIngresos } from '../lib/useDinero'
 import { avisoError, botonPrincipal, campoBase } from './estilos'
 import { Avatar } from './Piezas'
 
-// Un campo de euros («1.500» o «52,30»). El texto lo guarda quien lo usa.
-export function CampoEuros({ texto, onCambio, etiqueta, ancho = 'w-32' }: { texto: string; onCambio: (t: string) => void; etiqueta: string; ancho?: string }) {
+// Un campo de dinero («1.500» o «52,30»), con el símbolo de cada país. El texto lo guarda quien lo usa.
+export function CampoDinero({ texto, onCambio, etiqueta, ancho = segunPais('w-32', 'w-40') }: { texto: string; onCambio: (t: string) => void; etiqueta: string; ancho?: string }) {
   const n = leerImporte(texto)
   const malo = texto.trim() !== '' && (n === null || n < 0)
   return (
     <span className={`relative inline-block shrink-0 ${ancho}`}>
       <input
-        className={`${campoBase} w-full py-2 pr-8 text-right ${malo ? 'border-red-400' : ''}`}
+        className={`${campoBase} w-full py-2 text-right ${segunPais('pr-8', 'pl-8')} ${malo ? 'border-red-400' : ''}`}
         inputMode="decimal"
         value={texto}
         placeholder="0"
@@ -19,7 +20,7 @@ export function CampoEuros({ texto, onCambio, etiqueta, ancho = 'w-32' }: { text
         aria-invalid={malo}
         onChange={(e) => onCambio(e.target.value)}
       />
-      <span aria-hidden="true" className="absolute top-1/2 right-3 -translate-y-1/2 text-stone-500">€</span>
+      <span aria-hidden="true" className={`absolute top-1/2 -translate-y-1/2 text-stone-500 ${segunPais('right-3', 'left-3')}`}>{moneda()}</span>
     </span>
   )
 }
@@ -39,7 +40,7 @@ export function IngresosDelMes({ hogarId, mes, datos, boton, alGuardar }: { hoga
       const texto = textos[p.id] ?? ''
       if (!texto.trim()) continue
       const importe = leerImporte(texto)
-      if (importe === null || importe < 0 || importe > 10000000) return setError(`Revisa la cantidad de ${p.nombre} (por ejemplo, 1.500).`)
+      if (importe === null || importe < 0 || importe > MAX_GANADO) return setError(`Revisa la cantidad de ${p.nombre} (por ejemplo, ${segunPais('1.500', '900.000')}).`)
       nuevos.push({ miembro_id: p.id, importe })
     }
     if (nuevos.length === 0) return setError('Pon al menos una cantidad. Si no entró nada, pon 0.')
@@ -63,7 +64,7 @@ export function IngresosDelMes({ hogarId, mes, datos, boton, alGuardar }: { hoga
         <div key={p.id} className="flex items-center gap-3">
           <Avatar id={p.id} nombre={p.nombre} pequeno />
           <span className="min-w-0 flex-1 truncate font-medium">{p.nombre}</span>
-          <CampoEuros etiqueta={`Lo que ganó ${p.nombre} en ${nombreMes(mes)}`} texto={textos[p.id] ?? ''} onCambio={(t) => setTextos({ ...textos, [p.id]: t })} />
+          <CampoDinero etiqueta={`Lo que ganó ${p.nombre} en ${nombreMes(mes)}`} texto={textos[p.id] ?? ''} onCambio={(t) => setTextos({ ...textos, [p.id]: t })} />
         </div>
       ))}
       <p className="text-xs text-stone-500">En limpio: sin viajes ni material. Si no entró nada, 0.</p>

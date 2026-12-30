@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { BotonCabeza } from './CajaCabeza'
 import { BotonCalculadora } from './RepartirGasto'
+import { dibujoDinero } from '../lib/pais'
 import { ir, reemplazar } from '../lib/ruta'
 
 export type Pestana = 'inicio' | 'tareas' | 'casa' | 'planes' | 'vencimientos'
@@ -12,7 +13,7 @@ const PESTANAS: { valor: Pestana; texto: string; dibujo: string; ruta: string; a
   { valor: 'tareas', texto: 'Tareas', dibujo: '📝', ruta: '/tareas', activa: 'bg-tareas text-tareas-tinta' },
   { valor: 'casa', texto: 'Casa', dibujo: '🧹', ruta: '/casa', activa: 'bg-casa text-casa-tinta' },
   { valor: 'planes', texto: 'Planes', dibujo: '🎲', ruta: '/planes', activa: 'bg-planes text-planes-tinta' },
-  { valor: 'vencimientos', texto: 'Dinero', dibujo: '💶', ruta: '/vencimientos', activa: 'bg-vencimientos text-vencimientos-tinta' },
+  { valor: 'vencimientos', texto: 'Dinero', get dibujo() { return dibujoDinero() }, ruta: '/vencimientos', activa: 'bg-vencimientos text-vencimientos-tinta' },
 ]
 
 // Lo que no es una pestaña pero está a mano en el menú del ordenador.

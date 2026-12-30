@@ -73,7 +73,7 @@ import {
 import { mensajeDeError } from './lib/errores'
 import { guardarInvitacionDeLaUrl } from './lib/invitacionPendiente'
 import { saludoDelMomento } from './lib/fechas'
-import { recordarPais } from './lib/pais'
+import { recordarPais, recordarPaisDelEncargo } from './lib/pais'
 import { ir, reemplazar, useRuta } from './lib/ruta'
 import { supabase } from './lib/supabase'
 import type { Hogar, Yo } from './lib/tipos'
@@ -111,7 +111,10 @@ async function buscarMiHogar(userId: string): Promise<Yo | null | 'error'> {
     .eq('user_id', userId)
     .maybeSingle()
   if (error) return 'error'
-  if (!data) return null
+  if (!data) {
+    recordarPais(null)
+    return null
+  }
   const fila = data as unknown as { nombre_visible: string; hogares: Hogar }
   recordarPais(fila.hogares.pais)
   return { userId, nombre: fila.nombre_visible, hogar: fila.hogares }
@@ -207,7 +210,10 @@ function App() {
         if (!error) reemplazar('/encargos')
       }
       const { data } = await cliente.rpc('mis_encargos')
-      if (vigente) setEncargos({ userId, lista: (data ?? []) as Encargo[] })
+      if (!vigente) return
+      const lista = (data ?? []) as Encargo[]
+      recordarPaisDelEncargo(lista[0]?.pais)
+      setEncargos({ userId, lista })
     })()
     return () => {
       vigente = false

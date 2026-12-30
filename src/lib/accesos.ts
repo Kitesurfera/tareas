@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { hoyComoTexto } from './fechas'
 import { supabase } from './supabase'
 import type { Categoria, Mascota, Planta, Tarea, TipoCuidado } from './tipos'
+import type { Pais } from './pais'
 
 // ---------------------------------------------------------------------
 // Lado del hogar: los accesos que damos y las notas que nos dejan
@@ -152,6 +153,8 @@ export type Encargo = {
   id: string
   hogar_id: string
   hogar: string
+  // Dónde está la casa: las estaciones de las plantas cambian.
+  pais?: Pais
   nombre: string
   desde: string
   hasta: string

@@ -7,6 +7,7 @@
 // plantas que añadís (el «📖 Nuestro libro de plantas» solo tiene las vuestras).
 // Los días de riego son orientativos, para una planta en maceta en España:
 // la regla de verdad es mirar la tierra.
+import { paisActual, type Pais } from './pais'
 
 export type Estacion = 'primavera' | 'verano' | 'otono' | 'invierno'
 export type Luz = 'sol' | 'mucha' | 'media' | 'poca'
@@ -678,8 +679,17 @@ export function infoEstacion(estacion: Estacion) {
   return ESTACIONES.find((e) => e.valor === estacion)!
 }
 
-// La estación de una fecha («2026-11-28» → otoño), en España (hemisferio norte).
-export function estacionDe(fecha: string): Estacion {
+// En Argentina (hemisferio sur), al revés: medio año de diferencia.
+const OPUESTA: Record<Estacion, Estacion> = { primavera: 'otono', verano: 'invierno', otono: 'primavera', invierno: 'verano' }
+const medioAnio = (mes: number) => ((mes + 5) % 12) + 1
+
+// La estación de una fecha («2026-11-28» → otoño; en Argentina, primavera).
+export function estacionDe(fecha: string, pais: Pais = paisActual()): Estacion {
+  const enElNorte = estacionDelNorte(fecha)
+  return pais === 'AR' ? OPUESTA[enElNorte] : enElNorte
+}
+
+function estacionDelNorte(fecha: string): Estacion {
   const dia = fecha.slice(5, 10)
   if (dia >= '03-20' && dia < '06-21') return 'primavera'
   if (dia >= '06-21' && dia < '09-23') return 'verano'
@@ -688,14 +698,14 @@ export function estacionDe(fecha: string): Estacion {
 }
 
 // La siguiente estación y cuántos días faltan.
-export function siguienteEstacion(fecha: string): { estacion: Estacion; dias: number } {
-  const actual = ESTACIONES.findIndex((e) => e.valor === estacionDe(fecha))
+export function siguienteEstacion(fecha: string, pais: Pais = paisActual()): { estacion: Estacion; dias: number } {
+  const actual = ESTACIONES.findIndex((e) => e.valor === estacionDelNorte(fecha))
   const siguiente = ESTACIONES[(actual + 1) % 4]
   const anio = Number(fecha.slice(0, 4))
   let inicio = `${anio}-${siguiente.empieza}`
   if (inicio <= fecha) inicio = `${anio + 1}-${siguiente.empieza}`
   const dias = Math.round((Date.parse(`${inicio}T12:00:00Z`) - Date.parse(`${fecha.slice(0, 10)}T12:00:00Z`)) / 86_400_000)
-  return { estacion: siguiente.valor, dias }
+  return { estacion: pais === 'AR' ? OPUESTA[siguiente.valor] : siguiente.valor, dias }
 }
 
 export type Sitio = 'fuera' | 'bano' | 'cocina' | 'ventana' | 'oscuro' | 'dentro' | 'no_se'
@@ -769,9 +779,11 @@ export function textoAbono(abono: Ficha['abono']): string {
 
 export type Consejo = { dibujo: string; texto: string; aviso?: boolean }
 
-export function consejosDeAhora(ficha: Ficha, hoy: string, ubicacion: string | null | undefined): { estacion: Consejo[]; sitio: Consejo[] } {
-  const estacion = estacionDe(hoy)
+export function consejosDeAhora(ficha: Ficha, hoy: string, ubicacion: string | null | undefined, pais: Pais = paisActual()): { estacion: Consejo[]; sitio: Consejo[] } {
+  const estacion = estacionDe(hoy, pais)
   const mes = Number(hoy.slice(5, 7))
+  // Si el otoño va por la mitad o acaba de empezar (noviembre; en Argentina, mayo).
+  const otonoAvanzado = (pais === 'AR' ? medioAnio(mes) : mes) >= 11
   const sitio = sitioDe(ubicacion)
   const fuera = estaFuera(sitio, ficha)
   const deEstacion: Consejo[] = []
@@ -781,7 +793,7 @@ export function consejosDeAhora(ficha: Ficha, hoy: string, ubicacion: string | n
   deEstacion.push({ dibujo: '💧', texto: `Riego: ${textoRiego(riego)}, más o menos. Mira antes la tierra con el dedo.` })
 
   // Frío
-  if (fuera && (estacion === 'invierno' || (estacion === 'otono' && mes >= 11))) {
+  if (fuera && (estacion === 'invierno' || (estacion === 'otono' && otonoAvanzado))) {
     if (ficha.minima >= 0) {
       deEstacion.push({
         dibujo: '❄️',
@@ -792,7 +804,7 @@ export function consejosDeAhora(ficha: Ficha, hoy: string, ubicacion: string | n
       deEstacion.push({ dibujo: '❄️', texto: `Aguanta el frío (hasta unos ${ficha.minima} °C). Riega solo si no ha llovido y nunca con helada.` })
     }
   }
-  if (fuera && estacion === 'otono' && mes <= 10 && ficha.minima >= 5) {
+  if (fuera && estacion === 'otono' && !otonoAvanzado && ficha.minima >= 5) {
     deEstacion.push({ dibujo: '🏠', texto: `Antes de que lleguen las noches frías (menos de ${ficha.minima} °C), piensa dónde meterla en invierno.` })
   }
   // Calor
@@ -831,12 +843,12 @@ export function consejosDeAhora(ficha: Ficha, hoy: string, ubicacion: string | n
     else if (enLosMeses((mes % 12) + 1, desde, hasta)) deEstacion.push({ dibujo: '🌸', texto: 'Pronto empieza su época de flor.' })
   }
   // Lo que viene
-  const proxima = siguienteEstacion(hoy)
+  const proxima = siguienteEstacion(hoy, pais)
   if (proxima.dias <= 30 && ficha.riego[proxima.estacion] !== riego) {
     const info = infoEstacion(proxima.estacion)
     deEstacion.push({
       dibujo: info.dibujo,
-      texto: `En ${proxima.dias === 1 ? '1 día' : `${proxima.dias} días`} empieza el ${info.texto.toLowerCase()}: entonces, riego ${textoRiego(ficha.riego[proxima.estacion])}.`,
+      texto: `En ${proxima.dias === 1 ? '1 día' : `${proxima.dias} días`} empieza ${info.valor === 'primavera' ? 'la' : 'el'} ${info.texto.toLowerCase()}: entonces, riego ${textoRiego(ficha.riego[proxima.estacion])}.`,
     })
   }
 
@@ -872,8 +884,8 @@ export function consejosDeAhora(ficha: Ficha, hoy: string, ubicacion: string | n
 
 // Si el riego apuntado está lejos de lo que necesita en esta estación, los
 // días que le irían mejor (o null si está bien).
-export function riegoSugerido(ficha: Ficha, hoy: string, frecuenciaActual: number): number | null {
-  const ideal = ficha.riego[estacionDe(hoy)]
+export function riegoSugerido(ficha: Ficha, hoy: string, frecuenciaActual: number, pais: Pais = paisActual()): number | null {
+  const ideal = ficha.riego[estacionDe(hoy, pais)]
   const diferencia = Math.abs(frecuenciaActual - ideal)
   if (diferencia < 2 || diferencia / ideal < 0.3) return null
   return ideal
@@ -933,12 +945,31 @@ export function leerFichaGuardada(valor: unknown): FichaDeLaIA | null {
 // el mismo tipo de planta que tiene ahora).
 export type Conocimiento = { ficha: Ficha; especie: Especie | null; deLaIA: boolean } | null
 
-export function conocerPlanta(planta: { nombre: string; tipo: string | null; ficha?: unknown }): Conocimiento {
+// Las fichas (del libro y de la IA) están escritas para España: en Argentina,
+// los meses se corren medio año («de marzo a septiembre» → «de septiembre a
+// marzo»), también dentro de los consejos.
+const NOMBRE_DE_MES = new RegExp(`\\b(${MESES.join('|')})\\b`, 'gi')
+const otrosMeses = (texto: string | undefined) => texto?.replace(NOMBRE_DE_MES, (m) => nombreDelMes(medioAnio(MESES.indexOf(m.toLowerCase()) + 1)))
+
+function paraElPais(ficha: Ficha, pais: Pais): Ficha {
+  if (pais === 'ES') return ficha
+  return {
+    ...ficha,
+    abono: ficha.abono && { ...ficha.abono, desde: medioAnio(ficha.abono.desde), hasta: medioAnio(ficha.abono.hasta) },
+    flor: ficha.flor && [medioAnio(ficha.flor[0]), medioAnio(ficha.flor[1])],
+    comoRegar: otrosMeses(ficha.comoRegar),
+    trasplante: otrosMeses(ficha.trasplante),
+    poda: otrosMeses(ficha.poda),
+    consejo: otrosMeses(ficha.consejo)!,
+  }
+}
+
+export function conocerPlanta(planta: { nombre: string; tipo: string | null; ficha?: unknown }, pais: Pais = paisActual()): Conocimiento {
   const especie = buscarEnElLibro(planta.tipo, planta.nombre)
-  if (especie) return { ficha: especie, especie, deLaIA: false }
+  if (especie) return { ficha: paraElPais(especie, pais), especie, deLaIA: false }
   const guardada = leerFichaGuardada(planta.ficha)
   if (guardada && normalizar(guardada.para) === normalizar(planta.tipo || planta.nombre)) {
-    return { ficha: guardada, especie: null, deLaIA: true }
+    return { ficha: paraElPais(guardada, pais), especie: null, deLaIA: true }
   }
   return null
 }

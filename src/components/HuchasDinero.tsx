@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { dinero, leerImporte, type Correccion, type CuentaMes, type DatosDinero, type Movimiento } from '../lib/dinero'
+import { dinero, leerImporte, MAX_IMPORTE, type Correccion, type CuentaMes, type DatosDinero, type Movimiento } from '../lib/dinero'
 import { fechaCorta } from '../lib/fechas'
 import { ir } from '../lib/ruta'
 import { apuntarMovimiento, quitarMovimiento } from '../lib/useDinero'
 import { avisoError, botonSecundario } from './estilos'
-import { CampoEuros } from './IngresosDelMes'
+import { CampoDinero } from './IngresosDelMes'
 import { Avatar } from './Piezas'
 
 const VISIBLES = 5
@@ -44,7 +44,7 @@ function Hucha({ hogarId, cuenta, que, persona, nombre, hay, detalle, movimiento
 
   async function apuntar(signo: 1 | -1) {
     const n = leerImporte(texto)
-    if (n === null || n <= 0 || n > 1000000) return setError('Pon una cantidad (por ejemplo, 30).')
+    if (n === null || n <= 0 || n > MAX_IMPORTE) return setError('Pon una cantidad (por ejemplo, 30).')
     const bien = await hacer(() =>
       apuntarMovimiento(hogarId, cuenta, { que, miembro_id: persona?.id ?? null, importe: signo * n, en_efectivo: enEfectivo }),
     )
@@ -76,7 +76,7 @@ function Hucha({ hogarId, cuenta, que, persona, nombre, hay, detalle, movimiento
           }}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <CampoEuros etiqueta={`Cantidad (${nombre})`} texto={texto} onCambio={setTexto} ancho="min-w-24 flex-1" />
+            <CampoDinero etiqueta={`Cantidad (${nombre})`} texto={texto} onCambio={setTexto} ancho="min-w-24 flex-1" />
             {acciones.map(([textoBoton, signo]) => (
               <button key={textoBoton} type="button" disabled={guardando} onClick={() => apuntar(signo)} className={`${botonSecundario} flex-1 !px-3 !py-2 whitespace-nowrap`}>
                 {textoBoton}

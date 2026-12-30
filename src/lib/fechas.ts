@@ -1,3 +1,5 @@
+import { conMoneda, paisActual } from './pais'
+
 // Convierte «2021-03-10» en una fecha sin líos de zona horaria.
 export function leerFecha(texto: string): Date {
   const [anio, mes, dia] = texto.split('-').map(Number)
@@ -130,7 +132,9 @@ export function textoFrecuenciaMeses(meses: number | null): string {
   return conocidas[meses] ?? `cada ${meses} meses`
 }
 
-export function euros(importe: number): string {
+// «309,99 €» en España; «$ 15.000» en Argentina.
+export function enMoneda(importe: number): string {
+  if (paisActual() === 'AR') return conMoneda(importe.toLocaleString('es-AR', { minimumFractionDigits: importe % 1 ? 2 : 0, maximumFractionDigits: 2 }))
   return importe.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })
 }
 

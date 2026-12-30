@@ -1,8 +1,9 @@
 import type { TipoDocumento } from './documentos'
 import { suenaIgual } from '../../api/_lib/cuando'
+import { comoTexto, leerImporte, MAX_IMPORTE } from './dinero'
 import { hoyComoTexto, sumarDias } from './fechas'
 import type { Plan } from './planes'
-import { SUGERIDAS, sugeridaParaPlan, type Plantilla } from './plantillas'
+import { sugeridas, sugeridaParaPlan, type Plantilla } from './plantillas'
 import type { UnidadRepetir } from './repetir'
 import { supabase } from './supabase'
 import type { Categoria, TipoTratamiento } from './tipos'
@@ -109,10 +110,13 @@ const SINONIMOS = [
   ['llamar', 'telefonear'],
   ['regar', 'riego', 'agua'],
   ['contrato', 'poliza', 'seguro'],
+  ['nevera', 'heladera'],
+  ['itv', 'vtv'],
+  ['alquiler', 'renta'],
 ].flatMap((grupo) => grupo.map((p) => [p, grupo] as const))
 const sinonimosDe = new Map(SINONIMOS)
 
-const IRREGULARES: Record<string, string> = { hecho: 'hacer', puesto: 'poner', escrito: 'escribir', visto: 'ver', abierto: 'abrir', roto: 'romper', vuelto: 'volver', devuelto: 'devolver', frito: 'freir', resuelto: 'resolver', saque: 'sacar', puse: 'poner', hice: 'hacer' }
+const IRREGULARES: Record<string, string> = { hecho: 'hacer', puesto: 'poner', escrito: 'escribir', visto: 'ver', abierto: 'abrir', roto: 'romper', vuelto: 'volver', devuelto: 'devolver', frito: 'freir', resuelto: 'resolver', saque: 'sacar', puse: 'poner', hice: 'hacer', regue: 'regar', llame: 'llamar', pague: 'pagar', limpie: 'limpiar', barri: 'barrer', lave: 'lavar', cambie: 'cambiar', fui: 'ir' }
 // «llamado» → «llamar», «recogido» → «recoger»: como están apuntadas las tareas.
 const enInfinitivo = (p: string) => IRREGULARES[p] ?? (p.length > 5 ? p.replace(/ado$/, 'ar').replace(/ido$/, 'er') : p)
 const pareceVerbo = (p: string) => p.length > 4 && /(ar|er|ir)$/.test(p)
@@ -196,7 +200,7 @@ export function objetivoInicial(b: Pick<Borrador, 'destino' | 'que' | 'texto'>, 
 
 export async function cargarDatosAcciones(contexto: ContextoHogar): Promise<DatosAcciones> {
   const miMiembroId = contexto.personas.find((p) => p.yo)?.id ?? null
-  const vacio: DatosAcciones = { miMiembroId, tareas: [], compra: [], planes: [], plantillas: SUGERIDAS }
+  const vacio: DatosAcciones = { miMiembroId, tareas: [], compra: [], planes: [], plantillas: sugeridas() }
   if (!supabase) return vacio
   const [tareas, compra, planes, plantillas] = await Promise.all([
     supabase
@@ -225,7 +229,7 @@ export async function cargarDatosAcciones(contexto: ContextoHogar): Promise<Dato
     // Vuestras plantillas (si está el SQL) y las sugeridas.
     plantillas: [
       ...((plantillas.error ? [] : (plantillas.data ?? [])) as Omit<Plantilla, 'clave' | 'grupo'>[]).map((p) => ({ ...p, clave: p.id!, grupo: 'vuestras' as const })),
-      ...SUGERIDAS,
+      ...sugeridas(),
     ],
   }
 }
@@ -307,7 +311,7 @@ export function desdePropuesta(p: Propuesta, datos: DatosAcciones | null = null)
     case 'cuidado':
       return { ...b, planta: p.planta_id ?? '', tipoCuidado: p.tipo, frecuencia: String(p.frecuencia_dias), fecha: proximaDe(p.fecha_ultima, p.frecuencia_dias), responsable: p.responsable_id ?? '' }
     case 'vencimiento':
-      return { ...b, texto: p.nombre, tipoVencimiento: p.tipo, fecha: p.fecha_renovacion ?? '', meses: p.frecuencia_meses ? String(p.frecuencia_meses) : '', importe: p.importe === null ? '' : String(p.importe).replace('.', ','), aviso: p.aviso_dias === null ? '' : String(p.aviso_dias) }
+      return { ...b, texto: p.nombre, tipoVencimiento: p.tipo, fecha: p.fecha_renovacion ?? '', meses: p.frecuencia_meses ? String(p.frecuencia_meses) : '', importe: p.importe === null ? '' : comoTexto(p.importe), aviso: p.aviso_dias === null ? '' : String(p.aviso_dias) }
     case 'documento':
       return { ...b, texto: p.titulo, tipoDocumento: p.tipo, fecha: p.caduca_el ?? '', responsable: p.persona_id ?? '' }
     case 'viaje':
@@ -396,8 +400,8 @@ export function aPropuesta(b: Borrador): Propuesta | { error: string } {
       return { ...base, destino: 'cuidado', planta_id: b.planta, tipo: b.tipoCuidado, frecuencia_dias: cada, fecha_ultima: sumarDias(b.fecha, -cada), responsable_id: b.responsable || null }
     case 'vencimiento': {
       if (!b.fecha) return { error: 'Elige cuándo se renueva.' }
-      const importe = b.importe.trim() ? Number(b.importe.replace(',', '.').replace(/[€\s]/g, '')) : null
-      if (importe !== null && (!Number.isFinite(importe) || importe < 0)) return { error: 'El importe no es válido.' }
+      const importe = leerImporte(b.importe)
+      if (b.importe.trim() && (importe === null || importe < 0 || importe > MAX_IMPORTE)) return { error: 'El importe no es válido.' }
       return {
         ...base,
         destino: 'vencimiento',

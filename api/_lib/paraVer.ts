@@ -4,7 +4,13 @@
 // JustWatch. Aquí solo hay funciones que no llaman a nadie, para poder
 // probarlas sin internet.
 
+import type { Pais } from './pais.js'
+
 export type Tipo = 'pelicula' | 'serie'
+
+// En qué español se piden los títulos y las sinopsis (TMDB no tiene uno
+// propio de Argentina: allí se estrenan con el título de Latinoamérica).
+export const IDIOMA: Record<Pais, string> = { ES: 'es-ES', AR: 'es-MX' }
 
 export type Plataforma = { id: number; nombre: string; logo: string | null }
 
@@ -84,10 +90,10 @@ export const segmento = (tipo: Tipo) => (tipo === 'pelicula' ? 'movie' : 'tv')
 
 // «Descubrir» de TMDB con vuestras respuestas. Solo lo ya estrenado y con
 // bastantes votos (para no sugerir cosas raras); lo más popular primero.
-export function parametrosDescubrir(f: Filtros, hoy: string, pagina = 1): URLSearchParams {
+export function parametrosDescubrir(f: Filtros, hoy: string, pais: Pais, pagina = 1): URLSearchParams {
   const p = new URLSearchParams({
-    language: 'es-ES',
-    watch_region: 'ES',
+    language: IDIOMA[pais],
+    watch_region: pais,
     include_adult: 'false',
     sort_by: 'popularity.desc',
     'vote_count.gte': f.tipo === 'pelicula' ? '150' : '60',
@@ -176,15 +182,15 @@ export function resultadosDe(json: unknown, tipo: Tipo): Resultado[] {
   return lista
 }
 
-// Dónde se puede ver en España sin pagar aparte: con suscripción
+// Dónde se puede ver en el país del hogar sin pagar aparte: con suscripción
 // («flatrate»), gratis o con anuncios. Ordenado como lo ordena TMDB.
-export function plataformasDe(json: unknown): Plataforma[] {
+export function plataformasDe(json: unknown, pais: Pais): Plataforma[] {
   const resultados = esObjeto(json) ? json.results : null
-  const espana = esObjeto(resultados) ? resultados.ES : null
-  if (!esObjeto(espana)) return []
+  const aqui = esObjeto(resultados) ? resultados[pais] : null
+  if (!esObjeto(aqui)) return []
   const todas: (Plataforma & { orden: number })[] = []
   for (const clave of ['flatrate', 'free', 'ads']) {
-    const lista = espana[clave]
+    const lista = aqui[clave]
     if (!Array.isArray(lista)) continue
     for (const p of lista) {
       if (!esObjeto(p) || typeof p.provider_id !== 'number') continue
@@ -196,9 +202,9 @@ export function plataformasDe(json: unknown): Plataforma[] {
   return todas.sort((a, b) => a.orden - b.orden).map(({ id, nombre, logo }) => ({ id, nombre, logo }))
 }
 
-// La lista de plataformas de España (de películas y de series, juntas),
+// La lista de plataformas del país (de películas y de series, juntas),
 // las más usadas primero.
-export function listaDePlataformas(peliculas: unknown, series: unknown, cuantas = 40): Plataforma[] {
+export function listaDePlataformas(peliculas: unknown, series: unknown, pais: Pais, cuantas = 40): Plataforma[] {
   const todas = new Map<number, Plataforma & { orden: number }>()
   for (const json of [peliculas, series]) {
     if (!esObjeto(json) || !Array.isArray(json.results)) continue
@@ -207,7 +213,7 @@ export function listaDePlataformas(peliculas: unknown, series: unknown, cuantas 
       const nombre = texto(p.provider_name, 40)
       if (!nombre) continue
       const prioridades = esObjeto(p.display_priorities) ? p.display_priorities : {}
-      const orden = typeof prioridades.ES === 'number' ? prioridades.ES : typeof p.display_priority === 'number' ? p.display_priority : 999
+      const orden = typeof prioridades[pais] === 'number' ? prioridades[pais] : typeof p.display_priority === 'number' ? p.display_priority : 999
       const antes = todas.get(p.provider_id)
       if (!antes || orden < antes.orden) todas.set(p.provider_id, { id: p.provider_id, nombre, logo: ruta(p.logo_path), orden })
     }

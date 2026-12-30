@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { diasHasta } from '../lib/fechas'
+import { segunPais } from '../lib/pais'
 import { estadoCaducidad, infoTipoDocumento, TIPOS_DOCUMENTO, type DatosDocumentos, type TipoDocumento } from '../lib/documentos'
 import { useHijos } from '../lib/hijos'
 import { ir } from '../lib/ruta'
@@ -50,7 +51,7 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
       titulo="Documentos"
       resumen={
         !datos || todos.length === 0
-          ? 'Pólizas, ITV, DNI, garantías… siempre a mano'
+          ? `Pólizas, ${segunPais('ITV', 'VTV')}, DNI, garantías… siempre a mano`
           : `${todos.length} ${todos.length === 1 ? 'documento' : 'documentos'}${pronto > 0 ? ` · ${caducados ? '⚠️' : '⏳'} ${pronto} ${pronto === 1 ? 'caduca' : 'caducan'} pronto` : ''}`
       }
       color="vencimientos"

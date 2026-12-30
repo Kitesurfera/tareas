@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { MAX_ARCHIVOS, subirVarios, useArchivosNuevos } from '../lib/documentos'
 import { mensajeDeError } from '../lib/errores'
-import { cuandoToca, euros, fechaLarga, sumarDias, textoFrecuenciaMeses, textoPeriodo } from '../lib/fechas'
+import { comoTexto, leerImporte, MAX_IMPORTE } from '../lib/dinero'
+import { palabras, segunPais } from '../lib/pais'
+import { cuandoToca, enMoneda, fechaLarga, sumarDias, textoFrecuenciaMeses, textoPeriodo } from '../lib/fechas'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import type { TipoVencimiento, Vencimiento } from '../lib/tipos'
@@ -106,7 +108,7 @@ function Formulario({ hogarId, miUserId, tipoInicial, vencimiento, documentos = 
   const [fecha, setFecha] = useState(vencimiento?.fecha_renovacion ?? '')
   const [meses, setMeses] = useState<number | null>(mesesIniciales)
   const [importe, setImporte] = useState(
-    vencimiento?.importe != null ? Number(vencimiento.importe).toFixed(2).replace('.', ',') : '',
+    vencimiento?.importe != null ? segunPais(Number(vencimiento.importe).toFixed(2).replace('.', ','), comoTexto(Number(vencimiento.importe))) : '',
   )
   const [aviso, setAviso] = useState<number | null>(
     vencimiento ? vencimiento.aviso_dias : avisoHabitual(tipoInicial, mesesIniciales),
@@ -138,8 +140,8 @@ function Formulario({ hogarId, miUserId, tipoInicial, vencimiento, documentos = 
   const [otrasAbierto, setOtrasAbierto] = useState(false)
   const verOtras = otrasAbierto || (meses !== 1 && meses !== 12)
   // Precio escrito («12,99» o «12.99») convertido a número, si es válido.
-  const precio = importe.trim() === '' ? null : Number(importe.replace(',', '.'))
-  const precioValido = precio !== null && !Number.isNaN(precio) && precio > 0
+  const precio = leerImporte(importe)
+  const precioValido = precio !== null && precio > 0 && precio <= MAX_IMPORTE
 
   // Si aún no ha elegido aviso, proponemos el habitual.
   function cambiarTipoOFrecuencia(nuevoTipo: TipoVencimiento, nuevosMeses: number | null) {
@@ -154,7 +156,7 @@ function Formulario({ hogarId, miUserId, tipoInicial, vencimiento, documentos = 
     // Aceptamos «12,99» y «12.99».
     const numero = precio
     if (numero !== null && (Number.isNaN(numero) || numero < 0 || numero >= 1_000_000)) {
-      setError('Escribe el importe como un número, por ejemplo 12,99.')
+      setError('Escribe el importe como un número, por ejemplo ' + segunPais('12,99.', '15.000.'))
       return
     }
     setGuardando(true)
@@ -268,7 +270,7 @@ function Formulario({ hogarId, miUserId, tipoInicial, vencimiento, documentos = 
             className={campo}
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
-            placeholder={tipo === 'seguro' ? 'Por ejemplo: Seguro del coche' : 'Por ejemplo: Netflix'}
+            placeholder={tipo === 'seguro' ? `Por ejemplo: Seguro del ${palabras().coche.toLowerCase()}` : 'Por ejemplo: Netflix'}
             maxLength={60}
             required
           />
@@ -371,23 +373,24 @@ function Formulario({ hogarId, miUserId, tipoInicial, vencimiento, documentos = 
             <span className="font-normal text-stone-400">(opcional)</span>
           </span>
           <div className="flex items-center gap-2">
+            {segunPais(null, <span className="text-stone-600">$</span>)}
             <input
               className={`${campoBase} w-36`}
               value={importe}
               onChange={(e) => setImporte(e.target.value)}
               inputMode="decimal"
-              placeholder="12,99"
+              placeholder={segunPais('12,99', '15.000')}
               maxLength={12}
             />
-            <span className="text-stone-600">€ {textoPeriodo(meses)}</span>
+            <span className="text-stone-600">{segunPais('€ ', '')}{textoPeriodo(meses)}</span>
           </div>
           {precioValido && meses !== null && (
             <span className="text-xs text-stone-500">
               {meses === 1
-                ? `Al año son ${euros(precio * 12)}.`
+                ? `Al año son ${enMoneda(precio * 12)}.`
                 : meses === 12
-                  ? `Al mes salen ${euros(precio / 12)}.`
-                  : `Al mes salen ${euros(precio / meses)}; al año, ${euros((precio / meses) * 12)}.`}
+                  ? `Al mes salen ${enMoneda(precio / 12)}.`
+                  : `Al mes salen ${enMoneda(precio / meses)}; al año, ${enMoneda((precio / meses) * 12)}.`}
             </span>
           )}
         </label>

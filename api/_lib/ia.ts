@@ -16,6 +16,12 @@ export type ParteDelMensaje =
   | { type: 'image_url'; image_url: { url: string; detail: 'high' } }
 
 // Lo que contesta Cloudflare (solo lo que usamos).
+// El cupo gratuito se renueva a las 0:00 (hora universal), sea la hora que sea aquí.
+function horasParaRenovar(ahora = new Date()): string {
+  const horas = 24 - ahora.getUTCHours()
+  return horas === 1 ? 'menos de una hora' : `unas ${horas} horas`
+}
+
 type RespuestaCloudflare = {
   success?: boolean
   errors?: { code?: number; message?: string }[]
@@ -119,7 +125,7 @@ async function llamarACloudflare(
     if (codigos.includes(3036)) {
       return {
         error: respuestaDeError(
-          'Hoy se ha acabado el uso gratuito de la IA. Se renueva cada noche (a la 1:00 o las 2:00, hora de España).',
+          `Hoy se ha acabado el uso gratuito de la IA. Se renueva dentro de ${horasParaRenovar()}.`,
           429,
         ),
       }

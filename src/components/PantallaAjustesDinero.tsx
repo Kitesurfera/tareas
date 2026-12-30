@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { probarAviso } from '../lib/avisos'
-import { comoTexto, conMayuscula, dinero, leerImporte, mesDe, mesDeLasCuentas, nombreMes, nombreMesConAnio, numeroMes, sumarAlMes, type Correccion, type CuentaMes, type DatosDinero } from '../lib/dinero'
+import { segunPais } from '../lib/pais'
+import { comoTexto, conMayuscula, dinero, leerImporte, MAX_GANADO, MAX_IMPORTE, mesDe, mesDeLasCuentas, nombreMes, nombreMesConAnio, numeroMes, sumarAlMes, type Correccion, type CuentaMes, type DatosDinero } from '../lib/dinero'
 import { mensajeDeError } from '../lib/errores'
 import { hoyComoTexto } from '../lib/fechas'
 import { volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import { avisarDineroCambiado, cuentasHastaHoy, FALTA_SQL, mesParaEmpezar, useDinero, type EstadoDinero } from '../lib/useDinero'
 import { avisoError, botonPrincipal, botonSecundario, campoBase, estiloChip } from './estilos'
-import { CampoEuros, IngresosDelMes } from './IngresosDelMes'
+import { CampoDinero, IngresosDelMes } from './IngresosDelMes'
 import { Avatar } from './Piezas'
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
@@ -83,7 +84,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
             hucha: ahora ? comoTexto(ahora.huchas[p.id]) : '',
             conReserva: (perfil?.porcentaje_reserva ?? 0) > 0,
             pct: String(perfil?.porcentaje_reserva || 25),
-            verano: perfil?.meses_verano.length ? perfil.meses_verano : [6, 7, 8, 9],
+            verano: perfil?.meses_verano.length ? perfil.meses_verano : segunPais([6, 7, 8, 9], [12, 1, 2, 3]),
             reserva: ahora ? comoTexto(ahora.reservas[p.id]) : '',
           },
         ]
@@ -107,9 +108,9 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
     const gasto_casa = leerImporte(casa)
     const meses_colchon = leerImporte(mesesColchon)
     const bolsa_comun = leerImporte(bolsa || '0')
-    if (gasto_casa === null || gasto_casa <= 0 || gasto_casa > 1000000) return setError('Pon lo que cuesta la casa al mes.')
+    if (gasto_casa === null || gasto_casa <= 0 || gasto_casa > MAX_IMPORTE) return setError('Pon lo que cuesta la casa al mes.')
     if (meses_colchon === null || meses_colchon < 0 || meses_colchon > 24) return setError('El colchón puede ser de 0 a 24 meses.')
-    if (bolsa_comun === null || bolsa_comun < 0 || bolsa_comun > 100000) return setError('Revisa los caprichos conjuntos.')
+    if (bolsa_comun === null || bolsa_comun < 0 || bolsa_comun > MAX_IMPORTE) return setError('Revisa los caprichos conjuntos.')
 
     // Lo que hay de verdad: se apunta la diferencia con lo calculado.
     const empieza = empezado ? mesDe(datos.ajustes.empieza) : mesParaEmpezar(hoy)
@@ -143,7 +144,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
     const comparar = (que: Correccion['que'], miembro_id: string | null, nuevo: string, viejo: string, calculado: number, nombre: string): string | null => {
       if (empezado && nuevo === viejo) return null
       const n = leerImporte(nuevo || '0')
-      if (n === null || n < 0 || n > 10000000) return `Revisa ${nombre}.`
+      if (n === null || n < 0 || n > MAX_GANADO) return `Revisa ${nombre}.`
       const importe = Math.round((n - calculado) * 100) / 100
       if (importe !== 0) correcciones.push({ que, miembro_id, mes, antes: !ahora?.completo, importe })
       return null
@@ -211,20 +212,20 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
     >
       <Tarjeta titulo="🏠 Casa, colchón y caprichos">
         <Linea texto="Gasto de casa al mes" nota="Todo junto, con seguros y suscripciones.">
-          <CampoEuros etiqueta="Gasto de casa al mes" texto={casa} onCambio={setCasa} />
+          <CampoDinero etiqueta="Gasto de casa al mes" texto={casa} onCambio={setCasa} />
         </Linea>
         <Linea texto="Meses de colchón" nota={`Objetivo: ${dinero(objetivo)}`}>
           <input className={`${campoBase} w-20 py-2 text-center`} inputMode="decimal" aria-label="Meses de colchón" value={mesesColchon} onChange={(e) => setMesesColchon(e.target.value)} />
         </Linea>
         <Linea texto="Hay ahora en el colchón">
-          <CampoEuros etiqueta="Hay ahora en el colchón" texto={colchon} onCambio={setColchon} />
+          <CampoDinero etiqueta="Hay ahora en el colchón" texto={colchon} onCambio={setColchon} />
         </Linea>
         <Linea texto="Caprichos conjuntos" nota="Lo que va cada mes a la hucha de las dos.">
-          <CampoEuros etiqueta="Caprichos conjuntos al mes" texto={bolsa} onCambio={setBolsa} />
+          <CampoDinero etiqueta="Caprichos conjuntos al mes" texto={bolsa} onCambio={setBolsa} />
         </Linea>
         {empezado && (
           <Linea texto="Hay ahora en la hucha conjunta">
-            <CampoEuros etiqueta="Hay ahora en la hucha conjunta" texto={huchaComun} onCambio={setHuchaComun} />
+            <CampoDinero etiqueta="Hay ahora en la hucha conjunta" texto={huchaComun} onCambio={setHuchaComun} />
           </Linea>
         )}
       </Tarjeta>
@@ -237,10 +238,10 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
               <Avatar id={p.id} nombre={p.nombre} pequeno /> {p.nombre}
             </h2>
             <Linea texto="Ahorros ahora" nota="Todos: banco y efectivo, sin el colchón.">
-              <CampoEuros etiqueta={`Ahorros de ${p.nombre}`} texto={x.ahorros} onCambio={(t) => cambiar(p.id, { ahorros: t })} />
+              <CampoDinero etiqueta={`Ahorros de ${p.nombre}`} texto={x.ahorros} onCambio={(t) => cambiar(p.id, { ahorros: t })} />
             </Linea>
             <Linea texto="💵 De ellos, en efectivo">
-              <CampoEuros etiqueta={`Efectivo de ${p.nombre}`} texto={x.efectivo} onCambio={(t) => cambiar(p.id, { efectivo: t })} />
+              <CampoDinero etiqueta={`Efectivo de ${p.nombre}`} texto={x.efectivo} onCambio={(t) => cambiar(p.id, { efectivo: t })} />
             </Linea>
             <Linea texto="🎈 A sus caprichos" nota="De lo que gana cada mes.">
               <span className="flex shrink-0 items-center gap-2">
@@ -257,7 +258,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
             </Linea>
             {empezado && (
               <Linea texto="Hay ahora en su hucha">
-                <CampoEuros etiqueta={`Hucha de ${p.nombre}`} texto={x.hucha} onCambio={(t) => cambiar(p.id, { hucha: t })} />
+                <CampoDinero etiqueta={`Hucha de ${p.nombre}`} texto={x.hucha} onCambio={(t) => cambiar(p.id, { hucha: t })} />
               </Linea>
             )}
             <label className="flex items-center justify-between gap-3">
@@ -291,7 +292,7 @@ function Formulario({ hogarId, cuentas }: { hogarId: string; cuentas: Listo }) {
             )}
             {(x.conReserva || Boolean(ahora?.reservas[p.id])) && (
               <Linea texto="Hay ahora en la reserva" nota="El resto del año pone un poco cada mes.">
-                <CampoEuros etiqueta={`Reserva de ${p.nombre}`} texto={x.reserva} onCambio={(t) => cambiar(p.id, { reserva: t })} />
+                <CampoDinero etiqueta={`Reserva de ${p.nombre}`} texto={x.reserva} onCambio={(t) => cambiar(p.id, { reserva: t })} />
               </Linea>
             )}
           </section>

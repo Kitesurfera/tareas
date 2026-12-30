@@ -17,9 +17,10 @@
 // - Máximo de usos al día por hogar, el mismo para el asistente y repartir.
 // - En el registro nunca se apunta el texto, solo números.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ahoraEnEspana, supabaseServidor } from './_lib/avisos.js'
+import { supabaseServidor } from './_lib/avisos.js'
 import { apuntarUsoCabeza, esUuid, instrucciones, instruccionesAsistente, leerAntes, leerContexto, loQueDice, notasNumeradas, validarAsistente, validarReparto, type Nota } from './_lib/cabeza.js'
 import { faltaConfigurarLaIA, preguntarALaIA, respuestaDeError as error } from './_lib/ia.js'
+import { ahoraEn, paisDelHogar } from './_lib/pais.js'
 
 // Compartido entre el asistente y repartir: los dos cuentan como «cabeza».
 const MAX_USOS_AL_DIA = 60
@@ -61,7 +62,7 @@ export async function POST(request: Request): Promise<Response> {
   if (fueraDeLimite) return fueraDeLimite
 
   // 4. Se lo pasamos a la IA y comprobamos lo que contesta.
-  const hoy = ahoraEnEspana().dia
+  const hoy = ahoraEn(await paisDelHogar(supabase, miembro.hogar_id)).dia
   const respuesta = await preguntarALaIA({
     etiqueta: 'Asistente',
     instrucciones: instruccionesAsistente(hoy, contexto),
@@ -104,7 +105,7 @@ async function repartirLaBandeja(cuerpo: Record<string, unknown>, supabase: Supa
   if (fueraDeLimite) return fueraDeLimite
 
   // Se lo pasamos a la IA y comprobamos lo que contesta.
-  const hoy = ahoraEnEspana().dia
+  const hoy = ahoraEn(await paisDelHogar(supabase, hogarId)).dia
   const respuesta = await preguntarALaIA({
     etiqueta: 'Cabeza',
     instrucciones: instrucciones(hoy, contexto),

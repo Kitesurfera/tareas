@@ -1,5 +1,5 @@
 import { fechaCorta, hoyComoTexto } from '../lib/fechas'
-import { GRUPOS, SUGERIDAS, enMarcha, sufijoPlan, textoDias, usePlanDeAgenda, usePlantillas, type Plantilla, type Preparativo } from '../lib/plantillas'
+import { GRUPOS, sugeridas, enMarcha, sufijoPlan, textoDias, usePlanDeAgenda, usePlantillas, type Plantilla, type Preparativo } from '../lib/plantillas'
 import { ir, volver } from '../lib/ruta'
 import { Baldosa } from './Secciones'
 import { avisoError } from './estilos'
@@ -13,7 +13,7 @@ export function PantallaPlantillas({ agendaId = null }: { agendaId?: string | nu
   const conPlan = sufijoPlan(agendaId)
   const enCurso = (datos?.preparativos ?? []).filter(enMarcha)
   const terminados = (datos?.preparativos ?? []).filter((p) => p.total > 0 && !enMarcha(p)).slice(-5).reverse()
-  const todas = [...(datos?.vuestras ?? []), ...SUGERIDAS]
+  const todas = [...(datos?.vuestras ?? []), ...sugeridas()]
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-5 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-10 lg:py-10">

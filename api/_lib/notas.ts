@@ -1,7 +1,8 @@
 // 📝 El aviso al móvil cuando quien os ayuda (acceso temporal) deja una nota.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ahoraEnEspana, enviar, type Aviso, type Movil } from './avisos.js'
+import { enviar, type Aviso, type Movil } from './avisos.js'
 import { AJUSTES_POR_DEFECTO, enPausa } from './horarios.js'
+import { ahoraEn, paisDelHogar } from './pais.js'
 
 export type NotaPorAvisar = {
   id: string
@@ -33,11 +34,11 @@ export async function avisarDeNotas(supabase: SupabaseClient, quien: string): Pr
   }
   const notas = (data ?? []) as NotaPorAvisar[]
   let avisados = 0
-  const { dia } = ahoraEnEspana()
   for (const hogar of new Set(notas.map((n) => n.hogar_id))) {
     const { data: gente } = await supabase.from('miembros').select('user_id').eq('hogar_id', hogar)
     const personas = (gente ?? []).map((m) => m.user_id as string).filter((id) => id !== quien)
     if (personas.length === 0) continue
+    const { dia } = ahoraEn(await paisDelHogar(supabase, hogar))
     const [{ data: ajustes }, { data: moviles }] = await Promise.all([
       supabase.from('ajustes_avisos').select('user_id, pausa_hasta').in('user_id', personas),
       supabase.from('avisos_push').select('id, user_id, endpoint, p256dh, auth').in('user_id', personas),

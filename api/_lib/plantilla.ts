@@ -4,6 +4,7 @@
 // La IA solo PROPONE: la persona lo revisa y lo guarda la app (con las
 // reglas de siempre de la base de datos).
 // OJO: se ejecuta en el SERVIDOR (funciones de Vercel), nunca en el móvil.
+import type { Pais } from './pais.js'
 import { CATEGORIAS, type Categoria } from './tareaNatural.js'
 
 export type PlantillaPropuesta = {
@@ -15,8 +16,14 @@ export type PlantillaPropuesta = {
 
 export const MAX_TAREAS_IA = 25
 
-export function instruccionesPlantilla(): string {
-  return `Ayudas a una pareja o a un hogar de España a organizar algo que tienen por delante (una mudanza, un viaje, una fiesta, una barbacoa, una boda…). Te dicen qué quieren organizar y tú propones una PLANTILLA: la lista de cosas que hay que hacer, cada una con cuántos días antes o después del día clave conviene hacerla.
+// Para que no proponga trámites ni costumbres de otro país.
+const EN_ARGENTINA: Record<Pais, string> = {
+  ES: '',
+  AR: '- Escribe en español de Argentina («auto», «VTV», «registro de conducir», «obra social», «colectivo»), con las costumbres y los trámites de allí. Es el hemisferio sur: el verano es de diciembre a marzo (Navidad y Reyes son en verano) y las clases empiezan a principios de marzo.\n',
+}
+
+export function instruccionesPlantilla(pais: Pais): string {
+  return `Ayudas a una pareja o a un hogar de ${pais === 'AR' ? 'Argentina' : 'España'} a organizar algo que tienen por delante (una mudanza, un viaje, una fiesta, una barbacoa, una boda…). Te dicen qué quieren organizar y tú propones una PLANTILLA: la lista de cosas que hay que hacer, cada una con cuántos días antes o después del día clave conviene hacerla.
 
 Contesta SOLO con un objeto JSON con esta forma exacta:
 {"nombre": "...", "dibujo": "...", "pregunta": "...", "tareas": [{"titulo": "...", "categoria": "...", "dias": 0}]}
@@ -28,7 +35,7 @@ Contesta SOLO con un objeto JSON con esta forma exacta:
   - titulo: empieza con un verbo en infinitivo («Reservar el alojamiento», «Comprar el regalo»). Máximo 80 letras. Sin nombres de personas.
   - categoria: una de ${CATEGORIAS.join(', ')} (papeleo = trámites, reservas con papeles, seguros y documentos; casa = compras y cosas de casa; coche = el coche; mascota = los animales; plantas = las plantas; otros = el resto).
   - dias: un número entero. Negativo = días ANTES del día clave (-7 = una semana antes); 0 = el mismo día; positivo = días DESPUÉS (para lo que se hace luego, como recoger o dar las gracias). Entre -365 y 365.
-- Ordena las tareas de la primera a la última.
+${EN_ARGENTINA[pais]}- Ordena las tareas de la primera a la última.
 - Si lo que te piden no es algo que organizar (o no tiene sentido), contesta {"tareas": []}.`
 }
 

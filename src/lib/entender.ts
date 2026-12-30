@@ -22,9 +22,9 @@ const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const DIA = `(?:${DIAS.join('|')})`
 // Las formas de decir cuándo que se entienden sin dudas.
 const CUANDO = [
-  'hoy',
+  'hoy(?: a la (?:manana|tarde|noche))?',
   'pasado manana',
-  'manana(?: por la (?:manana|tarde|noche))?',
+  'manana(?: (?:por|a) la (?:manana|tarde|noche))?',
   'esta (?:tarde|noche|semana)',
   'este (?:mes|finde|fin de semana)',
   'el (?:finde|fin de semana)(?: que viene)?',
@@ -62,7 +62,7 @@ function pregunta(t: string, original: string, c: ContextoHogar, hoy: string, ul
   }
   if (es('que (?:tareas |cosas )?(?:hay|tengo|tenemos|estan|va|van)(?: \\w+)? atrasad[oa]s?|que se (?:me|nos) ha pasado|que (?:tareas )?atrasadas (?:hay|tengo|tenemos)')) return { tipo: 'atrasado' }
 
-  if (es(`que (?:hay|tenemos|falta|hace falta|tengo|queda)(?: apuntado)?(?: que comprar| por comprar| en ${COMPRA})|que (?:compro|compramos)|${COMPRA.replace('(?:la )?', '')}|(?:ver|ensename) ${COMPRA}`)) return { tipo: 'compra' }
+  if (es(`que (?:hay|tenemos|falta|hace falta|tengo|queda)(?: apuntado)?(?: que comprar| por comprar| en ${COMPRA})|que (?:compro|compramos)|${COMPRA.replace('(?:la )?', '')}|(?:ver|ensename|mostrame) ${COMPRA}`)) return { tipo: 'compra' }
   if (es('cuanto (?:pagamos|gastamos|pago|gasto|nos gastamos|me gasto)(?: al mes| al ano)? (?:de|en) (?:los |las )?(?:seguros|suscripciones)(?: y (?:los |las )?(?:seguros|suscripciones))?(?: al mes| al ano)?')) return { tipo: 'gasto' }
   if (es('que planes (?:hay|tenemos)|(?:nuestros |los )?proximos planes')) return { tipo: 'planes' }
   if (es('que (?:vemos|podemos ver|podriamos ver)(?: hoy| esta noche| en la tele)?|que (?:peli|pelicula|serie) (?:vemos|podemos ver)(?: hoy| esta noche)?')) return { tipo: 'que_ver' }
@@ -86,10 +86,10 @@ function pregunta(t: string, original: string, c: ContextoHogar, hoy: string, ul
 // ---------------------------------------------------------------------
 
 const NUMERO = '(?:\\d{1,3}(?:[.,]\\d{1,2})?|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|media|medio)'
-const ENVASE = '(?:litros?|paquetes?|kilos?|kg|gramos?|botes?|cajas?|latas?|botellas?|bolsas?|docenas?|barras?|bricks?|garrafas?|tarros?|rollos?|sobres?|packs?|bandejas?)'
+const ENVASE = '(?:litros?|paquetes?|kilos?|kg|gramos?|botes?|cajas?|latas?|botellas?|bolsas?|docenas?|barras?|bricks?|garrafas?|tarros?|rollos?|sobres?|packs?|bandejas?|sachets?|atados?)'
 const CIFRAS: Record<string, string> = { un: '1', una: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9', diez: '10', doce: '12' }
 // Lo que se compra pero no va en la lista del súper (o lleva más cosas).
-const NO_ES_COMPRA = /\b(regalos?|entradas?|billetes?|vuelos?|cuando|porque|para|que|si|cumple|cumpleanos|casa|coche|piso|online|amazon|ayer|hoy|manana|antes|luego|tambien|poco|mucho|tiempo|horas?|dias?|semanas?|dinero)\b/
+const NO_ES_COMPRA = /\b(regalos?|entradas?|billetes?|vuelos?|cuando|porque|para|que|si|cumple|cumpleanos|casa|coche|auto|piso|departamento|depto|pasajes?|online|amazon|ayer|hoy|manana|antes|luego|tambien|poco|mucho|tiempo|horas?|dias?|semanas?|dinero)\b/
 
 function articulos(original: string): { nombre: string; cantidad: string | null }[] | null {
   const trozos = original
@@ -121,14 +121,16 @@ function articulos(original: string): { nombre: string; cantidad: string | null 
 
 const CUIDADO_DE: Record<string, TipoCuidadoHecho> = { regado: 'riego', abonado: 'abono', trasplantado: 'trasplante', podado: 'poda' }
 
+const CUIDADO_HECHO: Record<string, TipoCuidadoHecho> = { regue: 'riego', regamos: 'riego', abone: 'abono', abonamos: 'abono', trasplante: 'trasplante', trasplantamos: 'trasplante', pode: 'poda', podamos: 'poda' }
+
 // De qué va una tarea, por sus palabras (la IA lo hace mejor, pero para
 // ponerle el dibujo basta; se puede cambiar en la tarjeta).
 const PISTAS: [Categoria, RegExp][] = [
   ['mascota', /\b(veterinari[oa]|pienso|arenero|perr[oa]|gat[oa]|pipeta|antiparasitario|desparasitar)\b/],
   ['plantas', /\b(plantas?|regar|abonar|trasplantar|podar|maceta|macetas|semillas)\b/],
-  ['coche', /\b(coche|furgo|furgoneta|moto|itv|taller|gasolina|ruedas|neumaticos|aparcamiento)\b/],
-  ['papeleo', /\b(pagar|factura|facturas|banco|hacienda|renta|impuesto|impuestos|ibi|dni|pasaporte|gestor|gestoria|notaria|contrato|multa|alquiler|hipoteca|certificado|ayuntamiento|empadronamiento|transferencia)\b/],
-  ['casa', /\b(limpiar|fregar|barrer|lavadora|lavavajillas|plancha|planchar|cocina|bano|banos|cristales|sabanas|toallas|basura|fontanero|electricista|bombilla|pintar|arreglar|colgar|montar|caldera|persiana|grifo|nevera|horno|armario)\b/],
+  ['coche', /\b(coche|auto|furgo|furgoneta|camioneta|moto|itv|vtv|patente|taller|gasolina|nafta|ruedas|cubiertas|gomeria|neumaticos|aparcamiento|cochera)\b/],
+  ['papeleo', /\b(pagar|factura|facturas|banco|hacienda|renta|impuesto|impuestos|ibi|dni|pasaporte|gestor|gestoria|notaria|contrato|multa|alquiler|hipoteca|certificado|ayuntamiento|empadronamiento|transferencia|afip|arca|monotributo|abl|expensas|prepaga|obra social|escribania|tramite)\b/],
+  ['casa', /\b(limpiar|fregar|barrer|lavadora|lavavajillas|plancha|planchar|cocina|bano|banos|cristales|sabanas|toallas|basura|fontanero|electricista|bombilla|pintar|arreglar|colgar|montar|caldera|persiana|grifo|nevera|heladera|termotanque|canilla|plomero|gasista|horno|armario)\b/],
 ]
 
 // Si sale algo de esto, hay más miga: la piensa la IA.
@@ -152,7 +154,7 @@ export function entenderAlMomento(dicho: string, c: ContextoHogar, hoy: string, 
   if (/^(?:que|quien|cuando|cuanto|cuantos|donde|como|cual|por que|a quien|y)\b/.test(t)) return null
 
   // --- «Sin avisos hasta el lunes» (el lunes ya vuelven).
-  if ((m = new RegExp(`^(?:sin avisos|no me avises|pausa los avisos|quita los avisos)(?: de nada)? hasta (${CUANDO})$`).exec(t))) {
+  if ((m = new RegExp(`^(?:sin avisos|no me avises|pausa los avisos|quita los avisos|saca los avisos)(?: de nada)? hasta (${CUANDO})$`).exec(t))) {
     const dia = resolverCuando(m[1], hoy)
     if (!dia) return null
     const antes = new Date(`${dia}T00:00:00Z`)
@@ -162,9 +164,9 @@ export function entenderAlMomento(dicho: string, c: ContextoHogar, hoy: string, 
 
   // --- La compra.
   const compra =
-    new RegExp(`^(?:apunta|apuntame|anade|anademe|pon|ponme|mete|agrega) (.+) (?:en|a) (?:la )?(?:lista(?: de (?:la )?compra)?|compra)$`).exec(t) ??
-    new RegExp(`^(?:apunta|anade|pon|mete|agrega) (?:en|a) (?:la )?(?:lista(?: de (?:la )?compra)?|compra)[:,]? (.+)$`).exec(t) ??
-    /^(?:compra|comprar|hay que comprar|tengo que comprar|tenemos que comprar|falta|faltan|nos falta|nos faltan|se ha acabado|se han acabado|no queda|no quedan) (.+)$/.exec(t)
+    new RegExp(`^(?:apunta|apuntame|anota|anotame|anade|anademe|pon|ponme|pone|poneme|mete|agrega|agregame|suma|sumame) (.+) (?:en|a) (?:la )?(?:lista(?: de (?:la )?compra)?|compra)$`).exec(t) ??
+    new RegExp(`^(?:apunta|anota|anade|pon|pone|mete|agrega|suma) (?:en|a) (?:la )?(?:lista(?: de (?:la )?compra)?|compra)[:,]? (.+)$`).exec(t) ??
+    /^(?:compra|comprar|hay que comprar|tengo que comprar|tenemos que comprar|falta|faltan|nos falta|nos faltan|se ha acabado|se han acabado|se acabo|se acabaron|no queda|no quedan) (.+)$/.exec(t)
   if (compra) {
     const trozo = compra[1]
     const desde = t.indexOf(trozo, compra[0].indexOf(trozo))
@@ -176,7 +178,7 @@ export function entenderAlMomento(dicho: string, c: ContextoHogar, hoy: string, 
   }
 
   // --- Lo que ya está hecho.
-  if ((m = /^(?:ya )?(?:he|hemos) comprado (.+)$/.exec(t))) {
+  if ((m = /^(?:ya )?(?:he comprado|hemos comprado|compre|compramos) (.+)$/.exec(t))) {
     if (NO_ES_COMPRA.test(m[1])) return null
     const cosas = articulos(original.slice(-m[1].length))
     return cosas ? { acciones: cosas.map((x) => ({ nota, destino: 'comprado' as const, que: x.nombre })), preguntas: [] } : null
@@ -196,8 +198,25 @@ export function entenderAlMomento(dicho: string, c: ContextoHogar, hoy: string, 
     return accion({ nota, destino: 'hecho', que: original.slice(sitio, sitio + que.length), fecha: dia })
   }
 
+  // Lo mismo dicho como en Argentina: «ya saqué la basura», «ya regué el ficus».
+  // Solo con «ya» delante y la tilde del pasado («saqué», «barrí»): sin dudas.
+  if ((m = /^ya (.+?)( hoy| ayer| anoche)?$/.exec(t))) {
+    const que = m[1]
+    const sitio = t.indexOf(que)
+    const [verbo, ...demas] = original.slice(sitio, sitio + que.length).split(' ')
+    if (!/(?:é|í|amos|imos)$/i.test(verbo) || demas.length === 0 || / (?:y|e|pero|que) |,/.test(que) || CON_MIGA.test(que)) return null
+    const dia = m[2] === ' anoche' ? resolverPasado(' ayer', hoy) : resolverPasado(m[2], hoy)
+    const cuidado = CUIDADO_HECHO[simple(verbo)]
+    if (cuidado && (!dia || dia === hoy)) {
+      const nombre = simple(demas.join(' ')).replace(/^(?:el|la|los|las|al) /, '')
+      const planta = c.plantas.filter((x) => simple(x.nombre) === nombre)
+      if (planta.length === 1) return accion({ nota, destino: 'cuidado_hecho', planta_id: planta[0].id, tipo: cuidado })
+    }
+    return accion({ nota, destino: 'hecho', que: original.slice(sitio, sitio + que.length), fecha: dia })
+  }
+
   // --- Una tarea: «recuérdame pagar el IBI el lunes».
-  if ((m = /^(?:recuerdame|recuerda|recordarme|acuerdame|apunta|apuntame|anota|tengo que|tenemos que|hay que|necesito|que no se me olvide|no me dejes olvidar)(?: que)?(?: tengo que| hay que| tenemos que)? (.+)$/.exec(t))) {
+  if ((m = /^(?:recuerdame|recuerda|recordarme|recordame|recorda|acuerdame|acordame|(?:haceme|hacerme) acordar(?: de)?|apunta|apuntame|anota|anotame|tengo que|tenemos que|hay que|necesito|que no se me olvide|no me dejes olvidar)(?: que)?(?: tengo que| hay que| tenemos que)? (.+)$/.exec(t))) {
     let tarea = m[1]
     if (CON_MIGA.test(tarea) || /,| (?:y|e|o|ni) /.test(tarea)) return null
     // Con otra persona de por medio («que lo haga Bea»), a la IA.
@@ -227,7 +246,7 @@ export function entenderAlMomento(dicho: string, c: ContextoHogar, hoy: string, 
       titulo: mayuscula(original.slice(desde, desde + tarea.length).trim()).slice(0, 120),
       fecha: resolverCuando(cuando, hoy),
       categoria,
-      responsable_id: /^(?:recuerdame|acuerdame|tengo|necesito|que no se me)/.test(t) ? (c.personas.find((x) => x.yo)?.id ?? null) : null,
+      responsable_id: /^(?:recuerdame|recordame|acuerdame|acordame|haceme|hacerme|tengo|necesito|que no se me)/.test(t) ? (c.personas.find((x) => x.yo)?.id ?? null) : null,
       mascota_id: deMascota.length === 1 ? deMascota[0].id : null,
       detalles: null,
       repetir: null,
@@ -238,5 +257,5 @@ export function entenderAlMomento(dicho: string, c: ContextoHogar, hoy: string, 
 
 // Un verbo en infinitivo («pagar», «ponerle»).
 function esVerbo(palabra: string): boolean {
-  return /^[a-z]{2,}(?:ar|er|ir)(?:me|te|se|le|les|lo|la|los|las|nos)*$/.test(palabra) && !/^(?:azucar|lugar|collar|calamar|bar|mar|par|dolar|alfiler|taller|mujer|ayer|caviar|yogur|hogar|pilar)$/.test(palabra)
+  return /^[a-z]{2,}(?:ar|er|ir)(?:me|te|se|le|les|lo|la|los|las|nos)*$/.test(palabra) && !/^(?:azucar|lugar|collar|calamar|bar|mar|par|dolar|alfiler|taller|mujer|ayer|caviar|yogur|hogar|pilar|celular)$/.test(palabra)
 }

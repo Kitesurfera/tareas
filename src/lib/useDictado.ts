@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { despertarDictado, esApple, estaAMedias, grabar, pasarATexto, sePuedeGrabar, type Grabacion } from './grabarVoz'
+import { segunPais } from './pais'
 
 // Dictar con la voz usando el reconocimiento del propio navegador (Chrome
 // en Android, Safari en iPhone…). No instala nada: si el navegador no lo
@@ -251,7 +252,7 @@ export function useDictado(alTexto: (texto: string) => void) {
     let arrancado = false
     let oido = false
 
-    r.lang = 'es-ES'
+    r.lang = segunPais('es-ES', 'es-AR')
     r.interimResults = true // ir enseñando lo que entiende mientras hablas
     r.continuous = false // para solo al callarte
     const alArrancar = () => {
