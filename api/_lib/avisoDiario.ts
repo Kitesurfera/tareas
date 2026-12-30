@@ -1,10 +1,11 @@
 // Lo que dice el aviso del día (y el de la tarde): las rutinas de casa que le
 // tocan a quien lo recibe, por su nombre, y solo el número de tareas.
 import type { Aviso } from './avisos.js'
+import { lineasDelCole, type CosaDelCole } from './cole.js'
 import type { Pais } from './pais.js'
 
 // Lo que da aviso_del_dia para cada móvil.
-export type LoDelDia = { tareas: number; rutinas: string[]; plantas: string[]; otras: string[]; sin_asignar: number }
+export type LoDelDia = { tareas: number; rutinas: string[]; plantas: string[]; otras: string[]; sin_asignar: number; cole?: CosaDelCole[] }
 
 const MAXIMO = 5
 const cuantas = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`
@@ -28,8 +29,10 @@ export function avisoDelDia(datos: LoDelDia, dia: string, turno: 'manana' | 'tar
   const ar = pais === 'AR'
   const { tareas, rutinas, plantas, otras, sin_asignar } = datos
   const tarde = turno === 'tarde'
+  const cole = datos.cole ?? []
   const lineas = [
     ...otras,
+    ...lineasDelCole(cole, pais),
     rutinas.length > 0 && `🧹 ${enumerar(rutinas)}`,
     plantas.length > 0 && (plantas.length === 1 ? `🪴 ${plantas[0]}` : `🪴 Cuidar ${plantas.length} plantas`),
     tareas > 0 && `📝 ${cuantas(tareas, 'tarea', 'tareas')}`,
@@ -37,7 +40,7 @@ export function avisoDelDia(datos: LoDelDia, dia: string, turno: 'manana' | 'tar
   ].filter((l): l is string => Boolean(l))
 
   let titulo = tarde ? '🌙 Aún te queda de hoy' : 'Hoy te toca'
-  if (rutinas.length + plantas.length + tareas === 0) titulo = tarde ? '🌙 Aún queda en casa' : 'Hoy en casa'
+  if (rutinas.length + plantas.length + tareas === 0 && !cole.some((c) => c.que !== 'lleva' && c.mio)) titulo = tarde ? '🌙 Aún queda en casa' : 'Hoy en casa'
   // Solo tareas: el número va en el título.
   if (tareas > 0 && lineas.length === 1) {
     titulo = tarde
