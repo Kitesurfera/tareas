@@ -41,6 +41,13 @@ const PALABRAS = lista(`
   probad>prueben disfrutad>disfruten ponedlo>pónganlo rellenad>completen poned>pongan haced>hagan id>vayan
   decid>digan abrid>abran cambiad>cambien esperad>esperen entrad>entren
 `)
+
+// Palabras que allí son otras («cole» es el autobús: se dice «colegio»).
+Object.assign(PALABRAS, lista(`
+  móvil>celular móviles>celulares cole>colegio coles>colegios guardería>jardín
+  coche>auto coches>autos fontanero>plomero nevera>heladera rotuladores>marcadores maleta>valija maletas>valijas tarta>torta
+  caduca>vence caducan>vencen caduque>venza caducado>vencido caducada>vencida caducados>vencidos caducadas>vencidas caducidad>vencimiento
+`))
 delete PALABRAS.ganas // «Vuestras ganas» es un nombre.
 delete PALABRAS.cuentas // Y «las cuentas», también.
 delete PALABRAS.id // Es una palabra del código, no de una frase.
@@ -111,8 +118,9 @@ const FRASES: [RegExp, string][] = [
   [/(?<!\p{L})(la|las|los|como) vuestr([oa]s?)(?=\s*(?:[.,:;)»]|$|y ))/giu, '$1 propi$2'],
   [/fíate de/g, 'guiate por'],
   [/(?<!\p{L})(?:toca (?:regar|abonar|hacer|el $)|riega…|respira y aprovecha|corta \(|prueba gratis|cuenta como|pesa (?:más|mucho)|entra (?:del|con su)|vuelve (?:hoy|a florecer)|guarda agua|marca, veterinario|deja más hueco)/giu, '$&'],
+  [/^\s*Vale\s*$/g, 'Dale'],
   // Un trozo suelto («Toca» + la fecha): no se le pide nada a nadie.
-  [/^[^\p{L}]*(?:toca|entra|sale|pesa|marca|prueba)\s*$/giu, '$&'],
+  [/^[^\p{L}]*(?:toca|entra|sale|pesa|marca|prueba|baja|aparta)\s*$/giu, '$&'],
 ]
 
 const claves = (dic: Record<string, string>) => Object.keys(dic).sort((a, b) => b.length - a.length).join('|')
@@ -127,6 +135,8 @@ const TRAS_Y = new RegExp(`(?<=(?<!\\p{L})(?:y|e|o) )(?:${claves(PETICIONES)})(?
 const SIN_DUDA = new RegExp(`(?<=(?<!\\p{L})(?:y|o) )(?:elige|escribe|pulsa|añade|pon|haz|comprueba|revisa|prueba|recarga|coge)(?!\\p{L})`, 'giu')
 const PALABRA = /\p{L}+/gu
 
+const DE_COMPUTADORA: Record<string, string> = { este: 'esta', el: 'la', un: 'una', del: 'de la', al: 'a la', otro: 'otra', mismo: 'misma', u: 'o' }
+
 export function aVos(texto: string): string {
   // Lo que ya está bien se aparta y se vuelve a poner al final.
   const apartado: string[] = []
@@ -138,6 +148,10 @@ export function aVos(texto: string): string {
       return String.fromCharCode(0xe000 + apartado.length - 1)
     })
   }
+  // «este ordenador» → «esta computadora»; «móvil u ordenador» → «celular o computadora».
+  t = t.replace(/(?<!\p{L})(?:(este|el|un|del|al|otro|mismo|u) )?ordenador(es)?(?!\p{L})/giu, (_t, antes: string | undefined, varios: string | undefined) =>
+    `${antes ? `${conMayuscula(antes, DE_COMPUTADORA[antes.toLowerCase()])} ` : ''}computadora${varios ? 's' : ''}`,
+  )
   // «os lo recuerda» → «se lo recuerda»; «os vais» → «se van»; «os avisa» → «les avisa».
   t = t.replace(/(?<!\p{L})os(?= (\p{L}+))/giu, (os, detras: string) =>
     conMayuscula(os, /^l[oa]s?$/i.test(detras) || deVosotras(detras) || /^(?:vais|dais|sois)$/i.test(detras) ? 'se' : 'les'),

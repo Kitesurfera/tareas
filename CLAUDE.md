@@ -288,7 +288,8 @@ La app la usan también casas de Argentina. El país es de cada hogar (`hogares.
 - **Plantillas:** `sugeridas()`; lo que cambia en Argentina, en `EN_ARGENTINA` (VTV, obra social, asado, vitel toné…), con las mismas claves.
 - **Vacunas:** `src/lib/vacunas.ts`. **Asistente:** `entender.ts` entiende también «recordame», «comprá», «anotá» o «ya saqué la basura», y el dictado va en `es-AR`.
 - **«Vos» y «ustedes»:** las frases se escriben **una sola vez, en español de España**. Al construir la app, `herramientas/vosYUstedes.ts` (un añadido de `vite.config.ts`) guarda también la versión argentina de cada frase, que escribe `src/lib/voseo.ts` («Elige» → «Elegí», «podéis» → «pueden», «os avisa» → «les avisa»). Nunca toca lo que escribe la gente.
-  - Si una frase nueva usa un verbo que no está en `voseo.ts`, se añade ahí. `npm run build` avisa si queda algún «vosotras» sin pasar o si una frase está en una lista fija donde no se puede cambiar.
+  - También cambia palabras: «móvil» → «celular», «ordenador» → «computadora», «coche» → «auto», «caduca» → «vence»… y **«cole» → «colegio»** (allí «cole» es el autobús: decir siempre colegio o escuela).
+  - Si una frase nueva usa un verbo o una palabra que no está en `voseo.ts`, se añade ahí. `npm run build` avisa si queda algún «vosotras» sin pasar o si una frase está en una lista fija donde no se puede cambiar.
   - Los mensajes que llegan hechos del servidor o de la base de datos pasan por `mensajeDeFuera`. Los avisos al móvil (`api/`) llevan las dos versiones escritas a mano.
   - Al cambiar esto, comprobar que en España las pantallas salen iguales letra por letra.
 

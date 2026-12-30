@@ -1,3 +1,4 @@
+import { segunPais } from './pais'
 import { useSyncExternalStore } from 'react'
 
 // Ayudas para instalar la app en el móvil (PWA).
@@ -76,5 +77,5 @@ export function esTablet(): boolean {
 
 // «móvil», «tablet» u «ordenador», para los textos.
 export function nombreDelDispositivo(): string {
-  return esTablet() ? 'tablet' : esMovil() ? 'móvil' : 'ordenador'
+  return esTablet() ? 'tablet' : esMovil() ? 'móvil' : segunPais('ordenador', 'computadora')
 }
