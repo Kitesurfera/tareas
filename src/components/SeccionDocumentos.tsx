@@ -35,12 +35,13 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
 
   const todos = datos?.documentos ?? []
   const pronto = todos.filter((d) => urgente(d.caduca_el)).length
+  const enBreve = pronto === 1 ? '1 caduca pronto' : `${pronto} caducan pronto`
   const caducados = todos.some((d) => d.caduca_el !== null && diasHasta(d.caduca_el) <= 0)
   usePublicarResumen(
     'venc-documentos',
     datos ? todos.length : undefined,
     caducados,
-    datos ? (todos.length === 0 ? 'Ninguno aún' : caducados ? 'Hay caducados' : pronto > 0 ? `${pronto} ${pronto === 1 ? 'caduca' : 'caducan'} pronto` : `${todos.length} guardados`) : undefined,
+    datos ? (todos.length === 0 ? 'Ninguno aún' : caducados ? 'Hay caducados' : pronto > 0 ? enBreve : `${todos.length} guardados`) : undefined,
   )
 
   return (
@@ -52,7 +53,7 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
       resumen={
         !datos || todos.length === 0
           ? `Pólizas, ${segunPais('ITV', 'VTV')}, DNI, garantías… siempre a mano`
-          : `${todos.length} ${todos.length === 1 ? 'documento' : 'documentos'}${pronto > 0 ? ` · ${caducados ? '⚠️' : '⏳'} ${pronto} ${pronto === 1 ? 'caduca' : 'caducan'} pronto` : ''}`
+          : `${todos.length} ${todos.length === 1 ? 'documento' : 'documentos'}${pronto > 0 ? ` · ${caducados ? '⚠️' : '⏳'} ${enBreve}` : ''}`
       }
       color="vencimientos"
     >

@@ -25,6 +25,8 @@ const LLAMADAS_SIN_TOCAR = /^(?:select|from|rpc|eq|neq|in|is|or|not|order|match|
 const NO_ES_FRASE = /_\p{L}|^\s*\(\?|\(prefers-/u
 
 const esNodo = (x: unknown): x is Nodo => typeof x === 'object' && x !== null && typeof (x as Nodo).type === 'string'
+// Una palabra suelta sin tildes ('coche', 'caduca') es un dato, no una frase.
+const ES_UN_DATO = /^[a-z0-9-]+$/
 const cambia = (frase: string) => !NO_ES_FRASE.test(frase) && aVos(frase) !== frase
 
 // Cómo junta React los espacios de un texto escrito en varias líneas.
@@ -94,7 +96,7 @@ export function pasarAVos(codigo: string, avisar: (mensaje: string) => void = ()
         break
       }
       case 'Literal': {
-        if (typeof nodo.value !== 'string' || !cambia(nodo.value)) return []
+        if (typeof nodo.value !== 'string' || ES_UN_DATO.test(nodo.value) || !cambia(nodo.value)) return []
         if (padre && (clave === 'key' || padre.type === 'TSLiteralType' || padre.type === 'SwitchCase')) return []
         const valor = dos(JSON.stringify(nueva(nodo.value)), JSON.stringify(nodo.value))
         if (!donde.funcion) avisar(`Esta frase se queda como al abrir la app (ponla en una función): «${nodo.value}»`)
@@ -114,7 +116,7 @@ export function pasarAVos(codigo: string, avisar: (mensaje: string) => void = ()
       case 'Property': {
         const valor = nodo.value as Nodo
         // `{ texto: 'Elige…' }` en una lista fija → `{ get texto() { … } }`.
-        if (!donde.funcion && nodo.kind === 'init' && !nodo.method && !nodo.computed && valor.type === 'Literal' && typeof valor.value === 'string' && cambia(valor.value)) {
+        if (!donde.funcion && nodo.kind === 'init' && !nodo.method && !nodo.computed && valor.type === 'Literal' && typeof valor.value === 'string' && !ES_UN_DATO.test(valor.value) && cambia(valor.value)) {
           const llave = codigo.slice((nodo.key as Nodo).start, (nodo.key as Nodo).end)
           return [{ start: nodo.start, end: nodo.end, texto: `get ${llave}() { return ${dos(JSON.stringify(nueva(valor.value)), JSON.stringify(valor.value))} }` }]
         }

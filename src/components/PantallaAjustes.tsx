@@ -208,7 +208,7 @@ export function PantallaAjustes({ yo, email, onCambio, onSalirDelHogar, onCerrar
         {abiertaComoApp() ? (
           <section className="tarjeta">
             <TituloSeccion dibujo="📲" titulo="La app" color="tareas" />
-            <p className="mt-3 text-sm text-stone-600">Tienes Tareas instalada en {nombreDelDispositivo() === 'tablet' ? 'esta' : 'este'} {nombreDelDispositivo()}. ✅</p>
+            <p className="mt-3 text-sm text-stone-600">Tienes Tareas instalada en {/^(?:tablet|computadora)$/.test(nombreDelDispositivo()) ? 'esta' : 'este'} {nombreDelDispositivo()}. ✅</p>
           </section>
         ) : (
           <TarjetaInstalar siempre />
