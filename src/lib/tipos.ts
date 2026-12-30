@@ -1,6 +1,10 @@
+import type { TipoSalud } from './hijos'
+import type { Pais } from './pais'
+
 export type Hogar = {
   id: string
   nombre: string
+  pais: Pais
 }
 
 export type Miembro = {
@@ -68,8 +72,9 @@ export type Tratamiento = {
   notas: string | null
 }
 
-export type Categoria = 'mascota' | 'casa' | 'plantas' | 'coche' | 'papeleo' | 'otros'
+export type Categoria = 'mascota' | 'casa' | 'plantas' | 'coche' | 'papeleo' | 'hijos' | 'otros'
 
+// Las de siempre (plantillas, accesos temporales, la IA…).
 export const CATEGORIAS: { valor: Categoria; texto: string; dibujo: string }[] = [
   { valor: 'casa', texto: 'Casa', dibujo: '🏠' },
   { valor: 'mascota', texto: 'Mascota', dibujo: '🐾' },
@@ -79,7 +84,11 @@ export const CATEGORIAS: { valor: Categoria; texto: string; dibujo: string }[] =
   { valor: 'otros', texto: 'Otros', dibujo: '📌' },
 ]
 
+// Aparte: solo se ofrece si hay hijos en casa, y nunca en un acceso temporal.
+export const CATEGORIA_HIJOS: { valor: Categoria; texto: string; dibujo: string } = { valor: 'hijos', texto: 'Hijos', dibujo: '🧒' }
+
 export function infoCategoria(categoria: Categoria) {
+  if (categoria === 'hijos') return CATEGORIA_HIJOS
   return CATEGORIAS.find((c) => c.valor === categoria) ?? CATEGORIAS[CATEGORIAS.length - 1]
 }
 
@@ -107,6 +116,12 @@ export type Tarea = {
   repetida_de?: string | null
   // «🙋 Hoy no puedo»: de quién era la tarea que otra persona hace esta vez.
   prestada_de?: string | null
+  // De qué hijo es y, si es de su salud, qué (y cuál del calendario de vacunas).
+  hijo_id?: string | null
+  salud?: TipoSalud | null
+  vacuna?: string | null
+  // El último día de lo que se repite (un antibiótico, por ejemplo).
+  repetir_hasta?: string | null
   creada_por: string | null
   completada: boolean
   completada_por: string | null
@@ -184,6 +199,8 @@ export type ArticuloCompra = {
   comprado: boolean
   anadido_por: string | null
   comprado_por: string | null
+  // Para qué hijo es.
+  hijo_id?: string | null
 }
 
 // ---------------------------------------------------------------------

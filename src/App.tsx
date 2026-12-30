@@ -60,6 +60,8 @@ import { PantallaEditarPlantilla } from './components/PantallaEditarPlantilla'
 import { PantallaPreparativos } from './components/PantallaPreparativos'
 import { botonCabecera } from './components/estilos'
 import { TarjetaPlanes } from './components/TarjetaPlanes'
+import { FormularioHijo } from './components/FormularioHijo'
+import { PantallaHijo } from './components/PantallaHijo'
 import { PantallaDocumento } from './components/PantallaDocumento'
 import { FormularioDocumento } from './components/FormularioDocumento'
 import {
@@ -71,6 +73,7 @@ import {
 import { mensajeDeError } from './lib/errores'
 import { guardarInvitacionDeLaUrl } from './lib/invitacionPendiente'
 import { saludoDelMomento } from './lib/fechas'
+import { recordarPais } from './lib/pais'
 import { ir, reemplazar, useRuta } from './lib/ruta'
 import { supabase } from './lib/supabase'
 import type { Hogar, Yo } from './lib/tipos'
@@ -104,12 +107,13 @@ async function buscarMiHogar(userId: string): Promise<Yo | null | 'error'> {
   if (!supabase) return 'error'
   const { data, error } = await supabase
     .from('miembros')
-    .select('nombre_visible, hogares(id, nombre)')
+    .select('nombre_visible, hogares(id, nombre, pais)')
     .eq('user_id', userId)
     .maybeSingle()
   if (error) return 'error'
   if (!data) return null
   const fila = data as unknown as { nombre_visible: string; hogares: Hogar }
+  recordarPais(fila.hogares.pais)
   return { userId, nombre: fila.nombre_visible, hogar: fila.hogares }
 }
 
@@ -300,6 +304,7 @@ function App() {
     //   #/mascotas/<id>/tratamientos/nuevo   → añadir tratamiento
     //   #/mascotas/<id>/cartilla             → leer la cartilla con fotos
     //   #/tratamientos/<id>/editar           → editar tratamiento
+    //   #/hijos/nuevo · #/hijos/<id> · #/hijos/<id>/editar → fichas de los hijos
     //   #/tareas                             → lista de tareas
     //   #/tareas/nueva                       → nueva tarea
     //   #/tareas/<id>/editar                 → editar tarea
@@ -344,6 +349,15 @@ function App() {
     }
     if (partes[0] === 'mascotas' && partes[1] && !partes[2]) {
       return <PantallaFichaMascota key={partes[1]} id={partes[1]} miUserId={yo.userId} />
+    }
+    if (partes[0] === 'hijos' && partes[1] === 'nuevo') {
+      return <FormularioHijo hogarId={yo.hogar.id} />
+    }
+    if (partes[0] === 'hijos' && partes[1] && partes[2] === 'editar') {
+      return <FormularioHijo key={partes[1]} hogarId={yo.hogar.id} id={partes[1]} />
+    }
+    if (partes[0] === 'hijos' && partes[1] && !partes[2]) {
+      return <PantallaHijo key={partes[1]} id={partes[1]} {...comun} />
     }
     if (partes[0] === 'tratamientos' && partes[1] && partes[2] === 'editar') {
       return <PantallaEditarTratamiento key={partes[1]} id={partes[1]} {...comun} />
@@ -459,7 +473,7 @@ function App() {
       return <FormularioPlan key={partes[1]} hogarId={yo.hogar.id} id={partes[1]} />
     }
     if (partes[0] === 'documentos' && partes[1] === 'nuevo') {
-      return <FormularioDocumento {...comun} />
+      return <FormularioDocumento hijoId={partes[2] === 'hijo' ? partes[3] : undefined} {...comun} />
     }
     if (partes[0] === 'documentos' && partes[1] && partes[2] === 'editar') {
       return <FormularioDocumento key={partes[1]} id={partes[1]} {...comun} />

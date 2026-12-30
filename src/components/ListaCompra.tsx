@@ -27,7 +27,7 @@ export function ListaCompra({ hogarId, nombres }: Props) {
     let vigente = true
     supabase
       .from('lista_compra')
-      .select('id, nombre, cantidad, comprado, anadido_por, comprado_por')
+      .select('id, nombre, cantidad, comprado, anadido_por, comprado_por, hijo_id')
       .order('creado_en')
       .then(({ data, error }) => {
         if (!vigente) return
@@ -137,6 +137,7 @@ export function ListaCompra({ hogarId, nombres }: Props) {
             {articulo.nombre}
           </span>
           {articulo.cantidad && <span className="text-stone-500"> · {articulo.cantidad}</span>}
+          {nombres.hijo(articulo.hijo_id) && <span className="text-stone-500"> · 🧒 {nombres.hijo(articulo.hijo_id)}</span>}
           {quien && <span className="block text-xs text-stone-400">Comprado por {quien}</span>}
         </span>
         <button

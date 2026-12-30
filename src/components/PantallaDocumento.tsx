@@ -9,6 +9,7 @@ import {
   useDocumentos,
 } from '../lib/documentos'
 import { fechaLarga } from '../lib/fechas'
+import { useHijos } from '../lib/hijos'
 import { ir, reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import type { Vencimiento } from '../lib/tipos'
@@ -21,6 +22,7 @@ const RENOVAR_ENLACES_MS = 4 * 60 * 1000
 
 // #/documentos/<id>: la ficha de un documento con sus fotos y PDF.
 export function PantallaDocumento({ id }: { id: string }) {
+  const { hijos } = useHijos()
   const { datos, error } = useDocumentos()
   const { miembros } = useMiembros()
   const [vencimiento, setVencimiento] = useState<Vencimiento | null>(null)
@@ -100,7 +102,7 @@ export function PantallaDocumento({ id }: { id: string }) {
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Etiqueta className="bg-vencimientos text-vencimientos-tinta">{infoTipoDocumento(documento.tipo).texto}</Etiqueta>
                 <Etiqueta className="bg-stone-100 text-stone-600">
-                  👤 {nombreDe(documento.persona_id) ?? 'De todo el hogar'}
+                  👤 {nombreDe(documento.persona_id) ?? hijos?.find((h) => h.id === documento.hijo_id)?.nombre ?? 'De todo el hogar'}
                 </Etiqueta>
                 {estadoCaducidad(documento.caduca_el) && (
                   <Etiqueta className={estadoCaducidad(documento.caduca_el)!.clase}>{estadoCaducidad(documento.caduca_el)!.texto}</Etiqueta>

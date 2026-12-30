@@ -1,5 +1,6 @@
 import { accesoCubre, useAccesos } from './accesos'
 import type { Tarea } from './tipos'
+import { useHijos } from './hijos'
 import { useMascotasDelHogar } from './useMascotasDelHogar'
 import { useMiembros } from './useMiembros'
 import { cobertura, diaQueCuenta, useViajes } from './viajes'
@@ -11,6 +12,7 @@ export function useNombres(miUserId: string) {
   const { viajes } = useViajes()
   const { accesos } = useAccesos()
   const mascotas = useMascotasDelHogar()
+  const { hijos } = useHijos()
   const miMiembroId = miembros?.find((m) => m.user_id === miUserId)?.id
 
   // «Tú» si eres tú; si no, su nombre.
@@ -38,6 +40,7 @@ export function useNombres(miUserId: string) {
   }
 
   return {
+    miembros,
     miMiembroId,
     responsable,
     // Su nombre de verdad (también si eres tú), para la inicial del círculo.
@@ -70,6 +73,8 @@ export function useNombres(miUserId: string) {
           null),
     mascota: (mascotaId: string | null) =>
       mascotas?.find((m) => m.id === mascotaId)?.nombre ?? null,
+    hijos,
+    hijo: (hijoId: string | null | undefined) => hijos?.find((h) => h.id === hijoId)?.nombre ?? null,
   }
 }
 

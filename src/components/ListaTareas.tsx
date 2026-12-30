@@ -31,7 +31,7 @@ export function ListaTareas({ tareas, acciones, nombres, dibujoDe }: Props) {
           nombreReal={nombres.nombreDe(tarea.responsable_id)}
           nombrePrestadaDe={tarea.prestada_de && !tarea.completada ? nombres.nombreDe(tarea.prestada_de) : null}
           notaViaje={notaDe(tarea)}
-          nombreMascota={nombres.mascota(tarea.mascota_id)}
+          nombreMascota={nombres.mascota(tarea.mascota_id) ?? nombres.hijo(tarea.hijo_id)}
           nombreQuienLaHizo={nombres.porUsuario(tarea.completada_por)}
           dibujo={dibujoDe?.(tarea)}
           onPulsarCirculo={() => acciones.pulsarCirculo(tarea)}

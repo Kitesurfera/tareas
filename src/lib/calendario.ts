@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { mensajeDeError } from './errores'
 import { hoyComoTexto, leerFecha, sumarDias, sumarMeses } from './fechas'
+import { infoSalud } from './hijos'
 import { infoCategoria as infoCategoriaPlan, type CategoriaPlan, type EntradaAgenda, type Plan } from './planes'
 import type { FechaEspecial } from './regalos'
 import { lunesDe, type RutinaTurnos } from './semana'
@@ -11,7 +12,7 @@ import { infoCategoria, infoCuidado, infoTipo, type Tarea, type TipoCuidado, typ
 // de tarea y el color de la persona que se encarga.
 
 export type Vista = 'mes' | 'semana'
-export type Filtro = 'todas' | 'rutinas' | 'mascota' | 'plantas' | 'planes' | 'fechas'
+export type Filtro = 'todas' | 'rutinas' | 'mascota' | 'plantas' | 'planes' | 'fechas' | 'hijos'
 
 export const FILTROS: { valor: Filtro; texto: string }[] = [
   { valor: 'todas', texto: 'Todas' },
@@ -20,6 +21,8 @@ export const FILTROS: { valor: Filtro; texto: string }[] = [
   { valor: 'plantas', texto: '🪴 Plantas' },
   { valor: 'planes', texto: '🎉 Planes' },
   { valor: 'fechas', texto: '🎂 Fechas' },
+  // Solo si hay hijos en casa.
+  { valor: 'hijos', texto: '🧒 Hijos' },
 ]
 
 // ¿Sale esta tarea con este filtro? (Los planes van aparte.)
@@ -28,6 +31,7 @@ export function tareaPasaFiltro(tarea: Tarea, filtro: Filtro): boolean {
   if (filtro === 'rutinas') return Boolean(tarea.rutina_id)
   if (filtro === 'mascota') return tarea.categoria === 'mascota'
   if (filtro === 'plantas') return tarea.categoria === 'plantas'
+  if (filtro === 'hijos') return tarea.categoria === 'hijos'
   return false
 }
 
@@ -110,6 +114,7 @@ export function iconoDeTarea(tarea: Tarea, info: InfoTipos): { icono: string; ti
       : { icono: '📑', tipo: 'Seguro' }
   }
   if (tarea.documento_id) return { icono: '🪪', tipo: 'Documento' }
+  if (tarea.salud) return { icono: infoSalud(tarea.salud).dibujo, tipo: infoSalud(tarea.salud).texto }
   const categoria = infoCategoria(tarea.categoria)
   return { icono: categoria.dibujo, tipo: categoria.texto }
 }

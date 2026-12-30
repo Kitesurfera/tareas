@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { mensajeDeError } from '../lib/errores'
 import { abiertaComoApp, nombreDelDispositivo } from '../lib/instalar'
+import type { Pais } from '../lib/pais'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import type { Yo } from '../lib/tipos'
 import { avisoError, botonSecundario, campo } from './estilos'
 import { TarjetaAvisos } from './TarjetaAvisos'
 import { TarjetaCalendarios } from './TarjetaCalendarios'
+import { ElegirPais } from './ElegirPais'
+import { TarjetaHijos } from './TarjetaHijos'
 import { TarjetaHogar } from './TarjetaHogar'
 import { TarjetaInstalar } from './TarjetaInstalar'
 import { CabeceraPestana } from './CabeceraPestana'
@@ -105,6 +108,14 @@ export function PantallaAjustes({ yo, email, onCambio, onSalirDelHogar, onCerrar
     return null
   }
 
+  const [errorPais, setErrorPais] = useState<string | null>(null)
+  async function guardarPais(pais: Pais) {
+    if (!supabase || pais === yo.hogar.pais) return
+    const { error } = await supabase.from('hogares').update({ pais }).eq('id', yo.hogar.id)
+    setErrorPais(error ? mensajeDeError(error) : null)
+    if (!error) onCambio()
+  }
+
   function cerrarSesion() {
     if (window.confirm('¿Cerrar sesión en este móvil? Tus datos se quedan guardados; para volver, entra con Google.')) {
       onCerrarSesion()
@@ -179,7 +190,11 @@ export function PantallaAjustes({ yo, email, onCambio, onSalirDelHogar, onCerrar
             maximo={60}
             onGuardar={guardarNombreHogar}
           />
+          <ElegirPais pais={yo.hogar.pais} onElegir={guardarPais} />
+          {errorPais && <p role="alert" className={avisoError}>{errorPais}</p>}
         </section>
+
+        <TarjetaHijos />
 
         <TarjetaHogar
           // Al cambiar tu nombre o el del hogar, la lista se vuelve a cargar.

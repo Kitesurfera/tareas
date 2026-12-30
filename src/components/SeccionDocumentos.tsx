@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { diasHasta } from '../lib/fechas'
 import { estadoCaducidad, infoTipoDocumento, TIPOS_DOCUMENTO, type DatosDocumentos, type TipoDocumento } from '../lib/documentos'
+import { useHijos } from '../lib/hijos'
 import { ir } from '../lib/ruta'
 import type { Miembro, Vencimiento } from '../lib/tipos'
 import { avisoError, botonSecundario, estiloChip } from './estilos'
@@ -17,6 +18,7 @@ type Props = {
 // En la pestaña Dinero (antes Vencimientos): «📂 Documentos» (pólizas, ITV, DNI…).
 // Primero los que caducan pronto o ya caducaron; luego, por orden alfabético.
 export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Props) {
+  const { hijos } = useHijos()
   const [filtro, setFiltro] = useState<TipoDocumento | null>(null)
   const tiposConDocumentos = TIPOS_DOCUMENTO.filter((t) => datos?.documentos.some((d) => d.tipo === t.valor))
   const urgente = (caduca: string | null) => caduca !== null && diasHasta(caduca) <= 60
@@ -83,7 +85,7 @@ export function SeccionDocumentos({ datos, error, miembros, vencimientos }: Prop
           {lista.map((d) => {
             const tipo = infoTipoDocumento(d.tipo)
             const estado = estadoCaducidad(d.caduca_el)
-            const persona = miembros?.find((m) => m.id === d.persona_id)?.nombre_visible
+            const persona = miembros?.find((m) => m.id === d.persona_id)?.nombre_visible ?? hijos?.find((h) => h.id === d.hijo_id)?.nombre
             const seguro = vencimientos?.find((v) => v.id === d.vencimiento_id)?.nombre
             const archivos = datos.archivos.filter((a) => a.documento_id === d.id).length
             return (

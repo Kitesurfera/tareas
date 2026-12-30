@@ -25,6 +25,8 @@ export type Documento = {
   vencimiento_id: string | null
   // La mascota, si es su cartilla.
   mascota_id?: string | null
+  // El hijo, si es suyo (entonces persona_id va vacío).
+  hijo_id?: string | null
   caduca_el: string | null
   aviso_dias: number | null
   responsable_id: string | null

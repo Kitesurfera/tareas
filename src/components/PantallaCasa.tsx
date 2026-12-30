@@ -1,5 +1,6 @@
 import { useNombres } from '../lib/useNombres'
 import { ListaCompra } from './ListaCompra'
+import { SeccionHijos } from './SeccionHijos'
 import { SeccionPlantas } from './SeccionPlantas'
 import { SeccionRutinas } from './SeccionRutinas'
 import { CabeceraPestana } from './CabeceraPestana'
@@ -15,6 +16,7 @@ const SECCIONES: Seccion[] = [
   { id: 'casa-rutinas', dibujo: '🔄', texto: 'Rutinas' },
   { id: 'casa-plantas', dibujo: '🪴', texto: 'Plantas' },
   { id: 'casa-compra', dibujo: '🛒', texto: 'Compra' },
+  { id: 'casa-hijos', dibujo: '🧒', texto: 'Hijos', soloSiHay: true },
 ]
 
 // Pestaña «Casa»: rutinas de la casa, plantas y lista de la compra.
@@ -32,7 +34,8 @@ export function PantallaCasa({ hogarId, miUserId }: Props) {
             <SeccionRutinas nombres={nombres} />
             <SeccionPlantas nombres={nombres} />
           </div>
-          <div className="contents lg:sticky lg:top-6 lg:block">
+          <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
+            <SeccionHijos />
             <ListaCompra hogarId={hogarId} nombres={nombres} />
           </div>
         </div>
