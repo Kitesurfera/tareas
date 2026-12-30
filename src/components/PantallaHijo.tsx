@@ -5,8 +5,10 @@ import { edadDeHijo, useHijos } from '../lib/hijos'
 import { palabras } from '../lib/pais'
 import { ir, volver } from '../lib/ruta'
 import type { Seccion } from '../lib/secciones'
+import { useNombres } from '../lib/useNombres'
 import { avisoError, botonSecundario } from './estilos'
 import { FotoHijo } from './FotoHijo'
+import { SeccionColeHijo } from './SeccionColeHijo'
 import { SeccionCrecimiento } from './SeccionCrecimiento'
 import { SeccionPapelesHijo } from './SeccionPapelesHijo'
 import { SeccionSaludHijo } from './SeccionSaludHijo'
@@ -17,10 +19,12 @@ import { Baldosas, Secciones } from './Secciones'
 // herramientas, como baldosas en el móvil.
 export function PantallaHijo({ id, hogarId, miUserId }: { id: string; hogarId: string; miUserId: string }) {
   const { hijos, error } = useHijos()
+  const nombres = useNombres(miUserId)
   const hijo = hijos?.find((h) => h.id === id)
   const fotos = useEnlacesDeFotos([hijo?.foto_ruta])
   const [secciones] = useState<Seccion[]>(() => [
     { id: 'hijo-salud', dibujo: '🩺', texto: 'Salud' },
+    { id: 'hijo-cole', dibujo: '🎒', texto: 'Cole' },
     { id: 'hijo-tallas', dibujo: '👕', texto: palabras().tallas },
     { id: 'hijo-crece', dibujo: '📏', texto: 'Crece' },
     { id: 'hijo-papeles', dibujo: '📂', texto: 'Papeles' },
@@ -78,6 +82,7 @@ export function PantallaHijo({ id, hogarId, miUserId }: { id: string; hogarId: s
                 <SeccionSaludHijo hijo={hijo} hogarId={hogarId} miUserId={miUserId} />
               </div>
               <div className="contents lg:flex lg:flex-col lg:gap-6">
+                <SeccionColeHijo hijo={hijo} nombres={nombres} />
                 <SeccionTallas hijo={hijo} hogarId={hogarId} />
                 <SeccionCrecimiento hijo={hijo} hogarId={hogarId} />
                 <SeccionPapelesHijo hijo={hijo} />

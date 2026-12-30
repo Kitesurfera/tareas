@@ -1,9 +1,16 @@
+import { suenaIgual } from '../../api/_lib/cuando'
 import { parecido } from './acciones'
 import type { ContextoHogar, Propuesta } from './bandeja'
 import { dibujoDinero } from './pais'
 import { cuandoToca, diasHasta, enMoneda, fechaCorta, hoyComoTexto, proximaRenovacion, sumarDias } from './fechas'
 import { cuandoFalta, proximasFechas, TIPOS_FECHA, type FechaEspecial } from './regalos'
+import { enLista, textoTrayecto, trayectosDelDia, type Eleccion, type Horario, type Momento, type SinClase } from './cole'
+import { simple } from './entender'
+import { nombreDelDia } from './semana'
+import type { Hijo } from './hijos'
 import { supabase } from './supabase'
+import type { Miembro } from './tipos'
+import type { Viaje } from './viajes'
 import { mensajeDeFuera } from './voseo'
 
 // El asistente del botón 🧠 (api/asistente): lo que dices → acciones para
@@ -16,6 +23,8 @@ export type Pregunta =
   | { tipo: 'cuando' | 'ultima_vez' | 'quien' | 'buscar'; que: string }
   | { tipo: 'atrasado' | 'gasto' | 'compra' | 'planes' | 'que_ver' | 'viajes' | 'fechas' }
   | { tipo: 'peso'; mascota_id: string | null }
+  // Solo la entiende el móvil (entender.ts): lo de los hijos no va a la IA.
+  | { tipo: 'cole'; momento: Momento | null; hijo: string | null; desde: string; hasta: string }
 
 export type FilaRespuesta = { texto: string; detalle?: string; tareaId?: string; ruta?: string }
 export type Respuesta = { dibujo: string; titulo: string; filas: FilaRespuesta[]; vacio: string; enlace?: { texto: string; ruta: string } }
@@ -301,6 +310,34 @@ export async function responder(p: Pregunta, contexto: ContextoHogar): Promise<R
         .slice(0, 5)
         .map((f) => ({ texto: `${TIPOS_FECHA[f.fecha.tipo].dibujo} ${f.fecha.titulo}`, detalle: `${fechaCorta(f.cuando)} · ${cuandoFalta(f.dias)}` }))
       return { dibujo: '🎂', titulo: 'Próximas fechas especiales', filas, vacio: 'No tenéis fechas especiales apuntadas.', enlace: { texto: '🎁 Abrir Regalos ›', ruta: '/regalos' } }
+    }
+
+    case 'cole': {
+      const [hijos, horarios, sinClase, elecciones, miembros, viajes] = await Promise.all([
+        db.from('hijos').select('*').order('fecha_nacimiento'),
+        db.from('horarios_hijo').select('*').order('entra'),
+        db.from('dias_sin_clase').select('*').gte('hasta', p.desde),
+        db.from('trayectos').select('horario_id, fecha, momento, miembro_id, otra').gte('fecha', p.desde).lte('fecha', p.hasta),
+        db.from('miembros').select('*').order('creado_en').order('id'),
+        db.from('viajes').select('id, grupo, miembro_id, desde, hasta, destino').gte('hasta', p.desde),
+      ])
+      const datos = { horarios: (horarios.data ?? []) as Horario[], sinClase: (sinClase.data ?? []) as SinClase[], elecciones: (elecciones.data ?? []) as Eleccion[] }
+      const suyos = ((hijos.data ?? []) as Hijo[]).filter((h) => !p.hijo || suenaIgual(simple(h.nombre), p.hijo))
+      const filas: FilaRespuesta[] = []
+      for (let dia = p.desde; dia <= p.hasta && filas.length < 40; dia = sumarDias(dia, 1)) {
+        for (const t of trayectosDelDia(datos, suyos, (miembros.data ?? []) as Miembro[], (viajes.data ?? []) as Viaje[], dia)) {
+          if (p.momento && t.momento !== p.momento) continue
+          const quien = t.quien === yo?.id ? 'Tú' : (t.otra ?? nombreDe(contexto.personas, t.quien))
+          filas.push({ texto: `🎒 ${quien || 'Sin decidir'}: ${textoTrayecto(t).toLowerCase().replace(/ a .*/, '')} a ${enLista(t.hijos)}`, detalle: `${dia <= sumarDias(hoy, 1) ? cuandoToca(dia) : nombreDelDia(dia)}, ${t.hora} · ${t.nombre}`, ruta: `/recogidas/${dia}` })
+        }
+      }
+      return {
+        dibujo: '🎒',
+        titulo: `Quién lleva y recoge ${textoRango(p.desde, p.hasta, hoy)}`,
+        filas,
+        vacio: 'No hay que llevar ni recoger a nadie.',
+        enlace: { texto: '🎒 Repartir la semana ›', ruta: '/recogidas' },
+      }
     }
 
     case 'peso': {

@@ -16,12 +16,14 @@ import { infoTipoDocumento } from '../lib/documentos'
 import type { Tarea } from '../lib/tipos'
 import { useAccionesTarea } from '../lib/useAccionesTarea'
 import { useMiembros } from '../lib/useMiembros'
+import { cosasDelDia, sinDecidir, trayectosDeLaSemana, useCole, yaPaso, type Trayecto } from '../lib/cole'
 import { useNombres, type Nombres } from '../lib/useNombres'
 import { agrupar, diaMes, periodosSinNadie, textoPeriodo, textoPersonas, useViajes } from '../lib/viajes'
 import { avisoError } from './estilos'
 import { AvisoRecienHecha, ListaPorApartado } from './ListaTareas'
 import { FilaPrevista } from './FilaPrevista'
 import { Etiqueta, TituloSeccion } from './Piezas'
+import { TrayectosDelDia } from './TrayectosDelDia'
 import type { AccionesTarea } from '../lib/useAccionesTarea'
 import type { CategoriaPlan } from '../lib/planes'
 
@@ -33,15 +35,19 @@ function TarjetaDia({
   nombres,
   acciones,
   categoriasPlan,
+  trayectos,
+  cosas,
 }: {
   dia: DiaDeLaSemana
   hoy: string
   nombres: Nombres
   acciones: AccionesTarea
   categoriasPlan: CategoriaPlan[]
+  trayectos: Trayecto[]
+  cosas: string[]
 }) {
   const vacio =
-    dia.tareas.length + dia.previstas.length + dia.planes.length + dia.renovaciones.length + dia.documentos.length === 0
+    dia.tareas.length + dia.previstas.length + dia.planes.length + dia.renovaciones.length + dia.documentos.length + trayectos.length + cosas.length === 0
   const esHoy = dia.fecha === hoy
   const pasado = dia.fecha < hoy
 
@@ -56,6 +62,8 @@ function TarjetaDia({
         {dia.fecha === sumarDias(hoy, 1) && <Etiqueta className="bg-inicio text-inicio-tinta">Mañana</Etiqueta>}
         {vacio && <span className="text-sm font-normal text-stone-400">· nada apuntado</span>}
       </h2>
+
+      <TrayectosDelDia trayectos={trayectos} cosas={cosas} nombres={nombres} className="mt-3" />
 
       {(dia.planes.length > 0 || dia.renovaciones.length > 0 || dia.documentos.length > 0) && (
         <div className="mt-3 flex flex-col gap-2">
@@ -131,6 +139,7 @@ export function PantallaSemana({ miUserId }: { miUserId: string }) {
   const { miembros } = useMiembros()
   const { viajes } = useViajes()
   const nombres = useNombres(miUserId)
+  const cole = useCole(nombres.hijos)
   const acciones = useAccionesTarea(recargar)
   const domingo = sumarDias(lunes, 6)
   const primera = lunesDe(hoy)
@@ -153,6 +162,9 @@ export function PantallaSemana({ miUserId }: { miUserId: string }) {
           .map((p) => ({ desde: p.desde, hasta: p.hasta > domingo ? domingo : p.hasta }))
       : []
 
+  // 🎒 Quién lleva y recoge a los hijos.
+  const trayectos = cole.datos && nombres.hijos && miembros && viajes ? trayectosDeLaSemana(cole.datos, nombres.hijos, miembros, viajes, lunes) : []
+  const porDecidir = trayectos.filter((t) => sinDecidir(t) && !yaPaso(t)).length
   const error = errorCarga ?? acciones.error
 
   return (
@@ -242,6 +254,17 @@ export function PantallaSemana({ miUserId }: { miUserId: string }) {
             )}
           </section>
 
+          {porDecidir > 0 && (
+            <button type="button" onClick={() => ir(`/recogidas/${lunes > hoy ? lunes : hoy}`)} className="tarjeta flex w-full items-center gap-3 text-left ring-2 ring-coral/20">
+              <span aria-hidden="true" className="text-3xl">🎒</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">Falta decidir quién lleva y recoge</span>
+                <span className="block text-sm text-stone-600">{plural(porDecidir, 'vez', 'veces')} esta semana</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-marca px-4 py-2 text-sm font-semibold text-white">Repartir</span>
+            </button>
+          )}
+
           {semana.antes.length > 0 && (
             <section className="tarjeta ring-2 ring-red-100" aria-label="Pendiente de antes">
               <TituloSeccion
@@ -265,6 +288,8 @@ export function PantallaSemana({ miUserId }: { miUserId: string }) {
                 nombres={nombres}
                 acciones={acciones}
                 categoriasPlan={datos?.categoriasPlan ?? []}
+                trayectos={trayectos.filter((t) => t.fecha === dia.fecha)}
+                cosas={cole.datos && nombres.hijos ? cosasDelDia(cole.datos, nombres.hijos, dia.fecha) : []}
               />
             ))}
           </div>

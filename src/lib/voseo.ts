@@ -39,7 +39,7 @@ const PALABRAS = lista(`
   usad>usen descargad>descarguen abridla>ábranla cambiadlos>cámbienlos borradlos>bórrenlos pegad>peguen
   copiad>copien escribid>escriban quitad>quiten marcad>marquen pedid>pidan pedidlo>pídanlo contestad>contesten
   probad>prueben disfrutad>disfruten ponedlo>pónganlo rellenad>completen poned>pongan haced>hagan id>vayan
-  decid>digan abrid>abran cambiad>cambien esperad>esperen entrad>entren
+  decidid>decidan decid>digan abrid>abran cambiad>cambien esperad>esperen entrad>entren
 `)
 
 // Palabras que allí son otras («cole» es el autobús: se dice «colegio»).
@@ -47,6 +47,7 @@ Object.assign(PALABRAS, lista(`
   móvil>celular móviles>celulares cole>colegio coles>colegios guardería>jardín
   coche>auto coches>autos fontanero>plomero nevera>heladera rotuladores>marcadores maleta>valija maletas>valijas tarta>torta
   caduca>vence caducan>vencen caduque>venza caducado>vencido caducada>vencida caducados>vencidos caducadas>vencidas caducidad>vencimiento
+  autobús>colectivo festivo>feriado festivos>feriados
 `))
 delete PALABRAS.ganas // «Vuestras ganas» es un nombre.
 delete PALABRAS.cuentas // Y «las cuentas», también.
@@ -118,6 +119,10 @@ const FRASES: [RegExp, string][] = [
   [/(?<!\p{L})(la|las|los|como) vuestr([oa]s?)(?=\s*(?:[.,:;)»]|$|y ))/giu, '$1 propi$2'],
   [/fíate de/g, 'guiate por'],
   [/(?<!\p{L})(?:toca (?:regar|abonar|hacer|el $)|riega…|respira y aprovecha|corta \(|prueba gratis|cuenta como|pesa (?:más|mucho)|entra (?:del|con su)|vuelve (?:hoy|a florecer)|guarda agua|marca, veterinario|deja más hueco)/giu, '$&'],
+  // A los hijos allí se los va a buscar («recoger» la mesa, no).
+  [/(?<!\p{L})(llevar? (?:y|ni|o) )recoge(r?)(?!\p{L})/giu, '$1busca$2'],
+  [/(?<!\p{L})Recoger(?= a (?!\p{Ll}))/gu, 'Buscar'],
+  [/(?<!\p{L})recoger(?= a |\s*(?:$|[\ue100-\ue1ff]))/gu, 'buscar'],
   [/^\s*Vale\s*$/g, 'Dale'],
   // Un trozo suelto («Toca» + la fecha): no se le pide nada a nadie.
   [/^[^\p{L}]*(?:toca|entra|sale|pesa|marca|prueba|baja|aparta)\s*$/giu, '$&'],

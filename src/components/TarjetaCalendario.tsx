@@ -15,6 +15,7 @@ import {
   type Vista,
 } from '../lib/calendario'
 import { bordeDePersona, colorDePersona } from '../lib/colores'
+import { cosasDelDia, trayectosDelDia, useCole } from '../lib/cole'
 import { hoyComoTexto, leerFecha } from '../lib/fechas'
 import { infoCategoria as infoCategoriaPlan, type EntradaAgenda, type Plan } from '../lib/planes'
 import { TIPOS_FECHA, cuantosAnios, vecesEntre, type FechaEspecial } from '../lib/regalos'
@@ -23,13 +24,14 @@ import { ocurrencias, type Ocurrencia } from '../lib/semana'
 import { useAccionesTarea } from '../lib/useAccionesTarea'
 import { useMiembros } from '../lib/useMiembros'
 import { useNombres } from '../lib/useNombres'
-import { diaMes } from '../lib/viajes'
+import { diaMes, useViajes } from '../lib/viajes'
 import { avisoError, estiloChip } from './estilos'
 import { FilaPrevista } from './FilaPrevista'
 import { AvisoRecienHecha, ListaPorApartado } from './ListaTareas'
 import { usePublicarResumen } from '../lib/resumenes'
 import { useEsOrdenador } from '../lib/secciones'
 import { Desplegable, Etiqueta } from './Piezas'
+import { TrayectosDelDia } from './TrayectosDelDia'
 
 const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
@@ -123,6 +125,9 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
   const sinHijos = !nombres.hijos?.length
   const filtro: Filtro = filtroGuardado === 'hijos' && sinHijos ? 'todas' : filtroGuardado
   const acciones = useAccionesTarea(recargar)
+  // 🎒 Quién lleva y recoge a los hijos (en el día elegido).
+  const cole = useCole(nombres.hijos)
+  const { viajes } = useViajes()
 
   const { desde, hasta, dias } = rangoDeLaVista(vista, fecha)
   const primero = rangoDeLaVista(vista, hoy).desde
@@ -183,6 +188,9 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
   const previstas = elegidas.flatMap((c) => (c.es === 'tarea' && c.o.prevista ? [c.o] : []))
   const planes = elegidas.flatMap((c) => (c.es === 'plan' ? [c] : []))
   const fechasDelDia = elegidas.flatMap((c) => (c.es === 'fecha' ? [c] : []))
+  const verCole = filtro === 'todas' || filtro === 'hijos'
+  const trayectos = verCole && cole.datos && nombres.hijos && miembros && viajes ? trayectosDelDia(cole.datos, nombres.hijos, miembros, viajes, elegido) : []
+  const cosasDeHijos = verCole && cole.datos && nombres.hijos ? cosasDelDia(cole.datos, nombres.hijos, elegido) : []
   const enLaVista = desde <= hoy && hoy <= hasta
   const iconoDe = new Map(reales.map((c) => [c.o.tarea.id, c.icono]))
   // La leyenda: los colores de la gente y los iconos que salen.
@@ -440,6 +448,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
                 })}
               </ul>
             )}
+            <TrayectosDelDia trayectos={trayectos} cosas={cosasDeHijos} nombres={nombres} className="mt-2" />
             {reales.length > 0 && (
               <ListaPorApartado
                 tareas={reales.map((c) => c.o.tarea)}
@@ -474,7 +483,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
                 ))}
               </ul>
             )}
-            {elegidas.length === 0 && (
+            {elegidas.length + trayectos.length + cosasDeHijos.length === 0 && (
               <p className="mt-1 text-sm text-stone-500">
                 {filtro === 'rutinas' && datos.rutinas.length === 0 ? (
                   <>
