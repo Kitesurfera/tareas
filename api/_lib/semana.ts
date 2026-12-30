@@ -79,7 +79,7 @@ export function avisoDeLaSemana(c: CuentasSemana, lunes: string, pais: Pais): Av
   if (casa.length > 0) lineas.push(casa.join(' · '))
 
   return {
-    title: `📆 Vuestra semana del ${diaMes(lunes)} al ${diaMes(sumarDias(lunes, 6))}`,
+    title: `📆 ${pais === 'AR' ? 'Su' : 'Vuestra'} semana del ${diaMes(lunes)} al ${diaMes(sumarDias(lunes, 6))}`,
     body: lineas.length > 0 ? lineas.join('\n') : 'Semana tranquila: no hay nada apuntado 🌴',
     url: '/#/semana',
     tag: `semana-${lunes}`,

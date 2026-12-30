@@ -97,7 +97,7 @@ export function avisoDelDinero(dia: string, pais: Pais): Aviso {
   const anterior = MESES[(Number(dia.slice(5, 7)) + 10) % 12]
   return {
     title: `${pais === 'AR' ? '💵' : '💶'} Toca hacer las cuentas`,
-    body: `Pon lo que ganaste en ${anterior} y listo.`,
+    body: `${pais === 'AR' ? 'Poné' : 'Pon'} lo que ganaste en ${anterior} y listo.`,
     url: '/#/dinero',
     tag: `dinero-${dia.slice(0, 7)}`,
   }

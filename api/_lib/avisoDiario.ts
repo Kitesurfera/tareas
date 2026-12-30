@@ -1,6 +1,7 @@
 // Lo que dice el aviso del día (y el de la tarde): las rutinas de casa que le
 // tocan a quien lo recibe, por su nombre, y solo el número de tareas.
 import type { Aviso } from './avisos.js'
+import type { Pais } from './pais.js'
 
 // Lo que da aviso_del_dia para cada móvil.
 export type LoDelDia = { tareas: number; rutinas: string[]; plantas: string[]; otras: string[]; sin_asignar: number }
@@ -23,7 +24,8 @@ export function enumerar(titulos: string[]): string {
   return `${partes.slice(0, -1).join(', ')} ${y} ${ultima}`
 }
 
-export function avisoDelDia(datos: LoDelDia, dia: string, turno: 'manana' | 'tarde'): Aviso {
+export function avisoDelDia(datos: LoDelDia, dia: string, turno: 'manana' | 'tarde', pais: Pais): Aviso {
+  const ar = pais === 'AR'
   const { tareas, rutinas, plantas, otras, sin_asignar } = datos
   const tarde = turno === 'tarde'
   const lineas = [
@@ -40,8 +42,8 @@ export function avisoDelDia(datos: LoDelDia, dia: string, turno: 'manana' | 'tar
   if (tareas > 0 && lineas.length === 1) {
     titulo = tarde
       ? `🌙 Aún te ${tareas === 1 ? 'queda' : 'quedan'} ${cuantas(tareas, 'tarea', 'tareas')} de hoy`
-      : `Hoy tienes ${cuantas(tareas, 'tarea', 'tareas')}`
-    lineas[0] = tareas === 1 ? 'Toca para verla.' : 'Toca para verlas.'
+      : `Hoy ${ar ? 'tenés' : 'tienes'} ${cuantas(tareas, 'tarea', 'tareas')}`
+    lineas[0] = `${ar ? 'Tocá' : 'Toca'} para ${tareas === 1 ? 'verla' : 'verlas'}.`
   }
   return { title: titulo, body: lineas.join('\n'), url: '/', tag: `${tarde ? 'tarde' : 'resumen'}-${dia}` }
 }
