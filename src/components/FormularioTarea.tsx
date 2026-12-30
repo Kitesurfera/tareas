@@ -3,7 +3,8 @@ import { mensajeDeError } from '../lib/errores'
 import { cuandoToca, fechaLarga } from '../lib/fechas'
 import { ir, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
-import { CATEGORIAS, rutaDeOrigen, type Categoria, type Tarea } from '../lib/tipos'
+import { useHijos } from '../lib/hijos'
+import { CATEGORIAS, CATEGORIA_HIJOS, rutaDeOrigen, type Categoria, type Tarea } from '../lib/tipos'
 import { useMascotasDelHogar } from '../lib/useMascotasDelHogar'
 import { useMiembros } from '../lib/useMiembros'
 import type { TareaEntendida } from '../lib/tareaNatural'
@@ -75,11 +76,15 @@ function Aviso({ texto, children }: { texto: string; children?: ReactNode }) {
 function Formulario({ hogarId, miUserId, tarea }: Comun & { tarea?: Tarea }) {
   const { miembros } = useMiembros()
   const mascotas = useMascotasDelHogar()
+  const { hijos } = useHijos()
   const editando = Boolean(tarea)
+  // «🧒 Hijos» solo se ofrece si hay alguno.
+  const categorias = hijos?.length || tarea?.categoria === 'hijos' ? [...CATEGORIAS.slice(0, -1), CATEGORIA_HIJOS, CATEGORIAS[CATEGORIAS.length - 1]] : CATEGORIAS
 
   const [titulo, setTitulo] = useState(tarea?.titulo ?? '')
   const [categoria, setCategoria] = useState<Categoria>(tarea?.categoria ?? 'casa')
   const [mascotaId, setMascotaId] = useState<string | null>(tarea?.mascota_id ?? null)
+  const [hijoId, setHijoId] = useState<string | null>(tarea?.hijo_id ?? null)
   const [fecha, setFecha] = useState(tarea?.fecha_limite ?? '')
   // undefined = todavía no se ha elegido (se pone «yo» al cargar la gente).
   const [responsable, setResponsable] = useState<string | null | undefined>(
@@ -99,10 +104,14 @@ function Formulario({ hogarId, miUserId, tarea }: Comun & { tarea?: Tarea }) {
     if (!supabase) return
     setGuardando(true)
     setError(null)
+    // Si es de la salud de un hijo, lo sigue siendo mientras no se cambie de quién es.
+    const deHijo = categoria === 'hijos' ? hijoId : null
+    const mismoHijo = deHijo !== null && deHijo === tarea?.hijo_id
     const datos = {
       titulo: titulo.trim(),
       categoria,
       mascota_id: categoria === 'mascota' ? mascotaId : null,
+      ...((deHijo || tarea?.hijo_id) && { hijo_id: deHijo, salud: mismoHijo ? (tarea?.salud ?? null) : null, vacuna: mismoHijo ? (tarea?.vacuna ?? null) : null }),
       fecha_limite: fecha || null,
       responsable_id: responsableElegido ?? null,
       descripcion: descripcion.trim() || null,
@@ -110,6 +119,7 @@ function Formulario({ hogarId, miUserId, tarea }: Comun & { tarea?: Tarea }) {
       repetir_cada: fecha && repetir ? repetir.cada : null,
       repetir_unidad: fecha && repetir ? repetir.unidad : null,
       repetir_desde: fecha && repetir ? repetir.desde : null,
+      ...((repetir?.hasta || tarea?.repetir_hasta) && { repetir_hasta: (fecha && repetir?.hasta) || null }),
     }
     const { error } = tarea
       ? await supabase.from('tareas').update(datos).eq('id', tarea.id)
@@ -188,7 +198,7 @@ function Formulario({ hogarId, miUserId, tarea }: Comun & { tarea?: Tarea }) {
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 text-sm font-medium text-stone-700">Categoría</legend>
           <div className="flex flex-wrap gap-2">
-            {CATEGORIAS.map((opcion) => (
+            {categorias.map((opcion) => (
               <button
                 key={opcion.valor}
                 type="button"
@@ -224,6 +234,22 @@ function Formulario({ hogarId, miUserId, tarea }: Comun & { tarea?: Tarea }) {
                 className={chip(mascotaId === null)}
               >
                 Ninguna en concreto
+              </button>
+            </div>
+          </fieldset>
+        )}
+
+        {categoria === 'hijos' && hijos && hijos.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1.5 text-sm font-medium text-stone-700">¿De quién?</legend>
+            <div className="flex flex-wrap gap-2">
+              {hijos.map((h) => (
+                <button key={h.id} type="button" aria-pressed={hijoId === h.id} onClick={() => setHijoId(h.id)} className={chip(hijoId === h.id)}>
+                  {h.nombre}
+                </button>
+              ))}
+              <button type="button" aria-pressed={hijoId === null} onClick={() => setHijoId(null)} className={chip(hijoId === null)}>
+                De nadie en concreto
               </button>
             </div>
           </fieldset>
@@ -355,7 +381,7 @@ function SeRepite({
               aria-pressed={esRapida(x.cada, x.unidad) && !personalizada}
               onClick={() => {
                 setPersonalizada(false)
-                onCambiar({ cada: x.cada, unidad: x.unidad, desde })
+                onCambiar({ cada: x.cada, unidad: x.unidad, desde, hasta: repetir?.hasta })
               }}
               className={`${chip(esRapida(x.cada, x.unidad) && !personalizada)} disabled:opacity-40`}
             >
@@ -411,6 +437,12 @@ function SeRepite({
             <span>
               <b>Desde que se hace</b> <span className="text-stone-500">· como cambiar el cepillo: se cuenta desde el día en que la marcas</span>
             </span>
+          </label>
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              Hasta el <span className="text-stone-500">(opcional)</span>
+            </span>
+            <input type="date" className={`${campo} w-44 py-2`} value={repetir.hasta ?? ''} onChange={(e) => onCambiar({ ...repetir, hasta: e.target.value || null })} />
           </label>
           <p className="text-xs text-stone-500">Al marcarla como hecha, saldrá sola la siguiente.</p>
         </div>

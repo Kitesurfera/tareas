@@ -15,6 +15,7 @@ import {
 } from '../lib/documentos'
 import { mensajeDeError } from '../lib/errores'
 import { fechaLarga } from '../lib/fechas'
+import { useHijos } from '../lib/hijos'
 import { reemplazar, volver } from '../lib/ruta'
 import { supabase } from '../lib/supabase'
 import type { Vencimiento } from '../lib/tipos'
@@ -22,10 +23,11 @@ import { useMiembros } from '../lib/useMiembros'
 import { avisoError, botonPrincipal, campo, estiloChip } from './estilos'
 import { BotonElegirArchivos, Miniatura } from './PiezasDocumentos'
 
-type Props = { hogarId: string; miUserId: string; id?: string }
+// hijoId: al añadirlo desde la ficha de un hijo, ya es suyo.
+type Props = { hogarId: string; miUserId: string; id?: string; hijoId?: string }
 
 // #/documentos/nuevo y #/documentos/<id>/editar
-export function FormularioDocumento({ hogarId, miUserId, id }: Props) {
+export function FormularioDocumento({ hogarId, miUserId, id, hijoId }: Props) {
   const [cargado, setCargado] = useState<{ documento: Documento | null; archivos: ArchivoDocumento[]; vencimientos: Vencimiento[] } | null>(null)
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
 
@@ -54,7 +56,7 @@ export function FormularioDocumento({ hogarId, miUserId, id }: Props) {
   if (errorCarga) return <Aviso>{errorCarga}</Aviso>
   if (!cargado) return <Aviso>Cargando…</Aviso>
   if (id && !cargado.documento) return <Aviso>No encontramos este documento en tu hogar.</Aviso>
-  return <Formulario hogarId={hogarId} miUserId={miUserId} {...cargado} />
+  return <Formulario hogarId={hogarId} miUserId={miUserId} hijoInicial={hijoId} {...cargado} />
 }
 
 function Aviso({ children }: { children: ReactNode }) {
@@ -71,9 +73,11 @@ function Formulario({
   documento,
   archivos,
   vencimientos,
+  hijoInicial,
 }: {
   hogarId: string
   miUserId: string
+  hijoInicial?: string
   documento: Documento | null
   archivos: ArchivoDocumento[]
   vencimientos: Vencimiento[]
@@ -82,6 +86,8 @@ function Formulario({
   const [titulo, setTitulo] = useState(documento?.titulo ?? '')
   const [tipo, setTipo] = useState<TipoDocumento>(documento?.tipo ?? 'identidad')
   const [personaId, setPersonaId] = useState<string | null>(documento?.persona_id ?? null)
+  const { hijos } = useHijos()
+  const [hijoId, setHijoId] = useState<string | null>(documento?.hijo_id ?? hijoInicial ?? null)
   const [vencimientoId, setVencimientoId] = useState<string | null>(documento?.vencimiento_id ?? null)
   const [caducaEl, setCaducaEl] = useState(documento?.caduca_el ?? '')
   const [avisoDias, setAvisoDias] = useState<number | null>(documento?.aviso_dias ?? null)
@@ -104,9 +110,14 @@ function Formulario({
   }, [archivos])
 
   const miMiembroId = miembros?.find((m) => m.user_id === miUserId)?.id ?? null
-  const responsableElegido = responsable !== undefined ? responsable : (personaId ?? miMiembroId)
+  const responsableElegido = responsable !== undefined ? responsable : ((hijoId ? null : personaId) ?? miMiembroId)
   const quedan = archivos.filter((a) => !quitar.has(a.id))
   const total = quedan.length + nuevos.length
+
+  function elegirPersona(id: string | null) {
+    setPersonaId(id)
+    setHijoId(null)
+  }
 
   function anadir(lista: File[]) {
     setError(archivosNuevos.anadir(lista, MAX_ARCHIVOS - total))
@@ -121,7 +132,8 @@ function Formulario({
     const datos = {
       titulo: titulo.trim(),
       tipo,
-      persona_id: personaId,
+      persona_id: hijoId ? null : personaId,
+      ...((hijoId || documento?.hijo_id) && { hijo_id: hijoId }),
       vencimiento_id: vencimientoId,
       caduca_el: caducaEl || null,
       aviso_dias: caducaEl ? avisoDias : null,
@@ -165,12 +177,12 @@ function Formulario({
     reemplazar(`/documentos/${docId}`)
   }
 
-  const persona = miembros?.find((m) => m.id === personaId)
-  const placeholder = tipo === 'identidad' && persona ? `DNI de ${persona.nombre_visible}` : `Por ejemplo: ${infoTipoDocumento(tipo).ejemplo.split(',')[0]}`
+  const deQuien = hijoId ? hijos?.find((h) => h.id === hijoId)?.nombre : miembros?.find((m) => m.id === personaId)?.nombre_visible
+  const placeholder = tipo === 'identidad' && deQuien ? `DNI de ${deQuien}` : `Por ejemplo: ${infoTipoDocumento(tipo).ejemplo.split(',')[0]}`
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-6 px-5 py-8 md:max-w-2xl md:px-6 lg:max-w-xl lg:px-10 lg:py-10">
-      <button type="button" onClick={() => volver(documento ? `/documentos/${documento.id}` : '/vencimientos')} className="self-start text-sm font-medium text-marca">
+      <button type="button" onClick={() => volver(documento ? `/documentos/${documento.id}` : hijoInicial ? `/hijos/${hijoInicial}` : '/vencimientos')} className="self-start text-sm font-medium text-marca">
         ← Cancelar
       </button>
       <h1 className="text-2xl font-extrabold text-vencimientos-tinta">{documento ? 'Editar documento' : 'Nuevo documento'}</h1>
@@ -191,12 +203,17 @@ function Formulario({
 
         <Opciones titulo="¿De quién es?">
           {miembros?.map((m) => (
-            <button key={m.id} type="button" aria-pressed={personaId === m.id} onClick={() => setPersonaId(m.id)} className={estiloChip(personaId === m.id)}>
+            <button key={m.id} type="button" aria-pressed={!hijoId && personaId === m.id} onClick={() => elegirPersona(m.id)} className={estiloChip(!hijoId && personaId === m.id)}>
               {m.nombre_visible}
               {m.user_id === miUserId && ' (tú)'}
             </button>
           ))}
-          <button type="button" aria-pressed={personaId === null} onClick={() => setPersonaId(null)} className={estiloChip(personaId === null)}>
+          {hijos?.map((h) => (
+            <button key={h.id} type="button" aria-pressed={hijoId === h.id} onClick={() => setHijoId(h.id)} className={estiloChip(hijoId === h.id)}>
+              🧒 {h.nombre}
+            </button>
+          ))}
+          <button type="button" aria-pressed={!hijoId && personaId === null} onClick={() => elegirPersona(null)} className={estiloChip(!hijoId && personaId === null)}>
             De todo el hogar
           </button>
         </Opciones>

@@ -8,7 +8,7 @@ import type { Tarea } from './tipos'
 
 export type UnidadRepetir = 'dias' | 'semanas' | 'meses' | 'anios'
 export type RepetirDesde = 'fecha' | 'hecha'
-export type Repeticion = { cada: number; unidad: UnidadRepetir; desde: RepetirDesde }
+export type Repeticion = { cada: number; unidad: UnidadRepetir; desde: RepetirDesde; hasta?: string | null }
 
 export const UNIDADES: { valor: UnidadRepetir; una: string; varias: string }[] = [
   { valor: 'dias', una: 'día', varias: 'días' },
@@ -34,9 +34,9 @@ export function cadaCuanto(cada: number, unidad: UnidadRepetir): string {
   return cada === 1 ? `cada ${u.una}` : `cada ${cada} ${u.varias}`
 }
 
-export function repeticionDe(tarea: Pick<Tarea, 'repetir_cada' | 'repetir_unidad' | 'repetir_desde'>): Repeticion | null {
+export function repeticionDe(tarea: Pick<Tarea, 'repetir_cada' | 'repetir_unidad' | 'repetir_desde' | 'repetir_hasta'>): Repeticion | null {
   if (!tarea.repetir_cada || !tarea.repetir_unidad || !tarea.repetir_desde) return null
-  return { cada: tarea.repetir_cada, unidad: tarea.repetir_unidad, desde: tarea.repetir_desde }
+  return { cada: tarea.repetir_cada, unidad: tarea.repetir_unidad, desde: tarea.repetir_desde, hasta: tarea.repetir_hasta ?? null }
 }
 
 // «🔁 Cada mes» (y «desde que se hace» si es así).
@@ -76,9 +76,11 @@ export function vezNumero(base: string, r: Pick<Repeticion, 'cada' | 'unidad'>, 
 // fecha de la tarea (como la base de datos, desde la primera fecha de la
 // serie, para que un 31 siga siendo 31). «Desde que se hace»: suponiendo
 // que se hace el día que toca (u hoy, si va atrasada).
-export function siguientesVeces(tarea: Tarea, desde: string, hasta: string, hoy: string): string[] {
+export function siguientesVeces(tarea: Tarea, desde: string, hastaVista: string, hoy: string): string[] {
   const r = repeticionDe(tarea)
   if (!r || !tarea.fecha_limite) return []
+  // Si tiene un último día, después ya no sale.
+  const hasta = r.hasta && r.hasta < hastaVista ? r.hasta : hastaVista
   const veces: string[] = []
   if (r.desde === 'hecha') {
     const base = tarea.fecha_limite > hoy ? tarea.fecha_limite : hoy

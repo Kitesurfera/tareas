@@ -4,8 +4,12 @@ import {
   borrarInvitacionPendiente,
   leerInvitacionPendiente,
 } from '../lib/invitacionPendiente'
+import { hoyComoTexto, sumarMeses } from '../lib/fechas'
+import { edadDeHijo } from '../lib/hijos'
+import { paisDelMovil, type Pais } from '../lib/pais'
 import { supabase } from '../lib/supabase'
-import { botonPrincipal, campo } from './estilos'
+import { ElegirPais } from './ElegirPais'
+import { botonPrincipal, botonSecundario, campo } from './estilos'
 
 type Props = {
   nombreSugerido: string
@@ -23,6 +27,8 @@ export function PantallaBienvenida({ nombreSugerido, onListo, onSalir }: Props) 
   const [miNombre, setMiNombre] = useState(nombreSugerido)
   const [nombreHogar, setNombreHogar] = useState('')
   const [codigo, setCodigo] = useState(invitacion)
+  const [pais, setPais] = useState<Pais>(paisDelMovil)
+  const [hijos, setHijos] = useState<{ nombre: string; nacimiento: string }[]>([])
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,11 +38,12 @@ export function PantallaBienvenida({ nombreSugerido, onListo, onSalir }: Props) 
     setEnviando(true)
     setError(null)
 
-    const { error } =
+    const { data, error } =
       opcion === 'crear'
         ? await supabase.rpc('crear_hogar', {
             nombre_hogar: nombreHogar,
             mi_nombre: miNombre,
+            el_pais: pais,
           })
         : await supabase.rpc('unirse_a_hogar', {
             codigo_invitacion: codigo,
@@ -47,6 +54,15 @@ export function PantallaBienvenida({ nombreSugerido, onListo, onSalir }: Props) 
       setError(mensajeDeError(error))
       setEnviando(false)
       return
+    }
+    // Sus hijos, si los ha puesto. Si algo falla, el hogar ya existe: se
+    // pueden añadir después en Ajustes.
+    const nuevos = hijos.filter((h) => h.nombre.trim() && h.nacimiento)
+    if (opcion === 'crear' && data && nuevos.length > 0) {
+      const { error } = await supabase
+        .from('hijos')
+        .insert(nuevos.map((h) => ({ hogar_id: data as string, nombre: h.nombre.trim(), fecha_nacimiento: h.nacimiento })))
+      if (error) window.alert('El hogar se ha creado, pero no hemos podido guardar a los hijos. Añádelos en Ajustes (⚙️).')
     }
     borrarInvitacionPendiente()
     onListo()
@@ -122,19 +138,21 @@ export function PantallaBienvenida({ nombreSugerido, onListo, onSalir }: Props) 
         </label>
 
         {opcion === 'crear' ? (
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-stone-700">
-              Nombre del hogar
-            </span>
-            <input
-              className={campo}
-              value={nombreHogar}
-              onChange={(e) => setNombreHogar(e.target.value)}
-              placeholder="Por ejemplo: Casa"
-              maxLength={60}
-              required
-            />
-          </label>
+          <>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-stone-700">Nombre del hogar</span>
+              <input
+                className={campo}
+                value={nombreHogar}
+                onChange={(e) => setNombreHogar(e.target.value)}
+                placeholder="Por ejemplo: Casa"
+                maxLength={60}
+                required
+              />
+            </label>
+            <ElegirPais pais={pais} onElegir={setPais} />
+            <HijosDelRegistro hijos={hijos} onCambiar={setHijos} />
+          </>
         ) : (
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-stone-700">
@@ -173,5 +191,38 @@ export function PantallaBienvenida({ nombreSugerido, onListo, onSalir }: Props) 
         </button>
       </form>
     </main>
+  )
+}
+
+// «¿Hay hijos en casa?»: opcional; uno o varios, con lo justo.
+function HijosDelRegistro({ hijos, onCambiar }: { hijos: { nombre: string; nacimiento: string }[]; onCambiar: (h: { nombre: string; nacimiento: string }[]) => void }) {
+  const cambiar = (i: number, datos: Partial<{ nombre: string; nacimiento: string }>) => onCambiar(hijos.map((h, j) => (j === i ? { ...h, ...datos } : h)))
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1.5 text-sm font-medium text-stone-700">
+        🧒 ¿Hay hijos en casa? <span className="font-normal text-stone-400">(opcional)</span>
+      </legend>
+      {hijos.map((h, i) => (
+        <div key={i} className="flex flex-col gap-2 rounded-2xl bg-stone-50 p-3">
+          <div className="flex items-center gap-2">
+            <input className={`${campo} min-w-0`} value={h.nombre} onChange={(e) => cambiar(i, { nombre: e.target.value })} placeholder="Nombre" aria-label={`Nombre del hijo ${i + 1}`} maxLength={40} required autoComplete="off" />
+            <button type="button" onClick={() => onCambiar(hijos.filter((_, j) => j !== i))} aria-label={`Quitar el hijo ${i + 1}`} className="shrink-0 px-2 text-xl text-stone-500">
+              ×
+            </button>
+          </div>
+          <label className="flex flex-col gap-1 text-sm text-stone-700">
+            Nacimiento
+            <input type="date" className={campo} value={h.nacimiento} onChange={(e) => cambiar(i, { nacimiento: e.target.value })} min="1980-01-01" max={sumarMeses(hoyComoTexto(), 10)} required />
+          </label>
+          <span className="text-xs text-stone-500">{h.nacimiento ? edadDeHijo(h.nacimiento) : 'Si está en camino, la fecha prevista.'}</span>
+        </div>
+      ))}
+      {hijos.length < 10 && (
+        <button type="button" onClick={() => onCambiar([...hijos, { nombre: '', nacimiento: '' }])} className={botonSecundario}>
+          {hijos.length === 0 ? '+ Añadir hijo o hija' : '+ Añadir otro'}
+        </button>
+      )}
+      <span className="text-xs text-stone-500">También se pueden añadir después, en Ajustes.</span>
+    </fieldset>
   )
 }

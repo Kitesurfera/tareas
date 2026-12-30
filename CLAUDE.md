@@ -68,15 +68,17 @@ Una app web (que se instala en el móvil como PWA) para que una pareja o un hoga
 
 ## Modelo de datos (versión inicial)
 
-- **hogares**: id, nombre, creado_en
+- **hogares**: id, nombre, creado_en, pais (`ES` / `AR`; se elige al crear el hogar —`crear_hogar(nombre_hogar, mi_nombre, el_pais)`— y en Ajustes → «Tu hogar»)
 - **miembros**: id, hogar_id, user_id, nombre_visible, rol (admin / miembro)
+- **hijos** (los hijos de casa): id, hogar_id, nombre, fecha_nacimiento (obligatoria: la edad decide qué se enseña; puede ser futura, «en camino»), foto_ruta (almacén privado `mascotas`, `<hogar>/<uuid>.jpg`), alergias, pediatra, pediatra_telefono, talla_ropa, talla_zapato, tallas_el (la pone la base de datos al cambiar una talla), vacunas (claves del calendario que ya llevaba puestas: «es2m», «ar4m»…), notas, creada_por. **Son datos de menores**: solo los ve la gente del hogar (ni quien ayuda con un acceso temporal) y **nunca se mandan a la IA**.
+- **medidas_hijo**: id, hogar_id, hijo_id, fecha, kg, cm (al menos uno; una fila por día), creada_por.
 - **invitaciones**: id, hogar_id, email o código, estado, caduca_en
 - **mascotas**: id, hogar_id, nombre, especie, raza, fecha_nacimiento, foto_ruta (ruta en el almacén privado `mascotas`, carpeta = id del hogar), notas, creada_por
 - **tratamientos**: id, hogar_id, mascota_id, tipo (vacuna / desparasitacion_interna / desparasitacion_externa / medicacion / revision), nombre, fecha_ultima, frecuencia_dias, responsable_id (sus tareas lo heredan), notas, creada_por
 - **pesos**: id, hogar_id, mascota_id, fecha, kg (hasta 3 decimales, entre 0 y 500), creada_por. Como mucho un peso por mascota y día (`un_peso_por_dia`; si se vuelve a pesar ese día, la app cambia el que había). Se ve en la sección «⚖️ Peso» de la ficha, con gráfica (`GraficaPeso`, dibujada a mano en SVG, sin librerías).
 - **plantas**: id, hogar_id, nombre, tipo («Ficus»), ubicacion («Salón»), notas, foto_ruta (en el mismo almacén privado `mascotas`, carpeta = id del hogar, `<hogar>/<uuid>.jpg`: lo comprueba `foto_de_planta_en_su_hogar`), ficha (jsonb: la ficha de cuidados que buscó la IA si no está en el libro, como mucho 6000 letras; la app la vuelve a comprobar con `leerFichaGuardada`), creada_por.
 - **cuidados**: id, hogar_id, planta_id, tipo (riego / abono / trasplante / poda / otro), nombre (solo para «otro»), fecha_ultima, frecuencia_dias, responsable_id, notas, creada_por. Funcionan como los tratamientos: `sincronizar_tarea_del_cuidado` mantiene una tarea pendiente «Regar: Ficus» (categoría plantas) y, si cambia el nombre de la planta, `renombrar_tareas_de_la_planta` cambia el título de sus tareas.
-- **tareas**: id, hogar_id, titulo, descripcion, fecha_limite, responsable_id, creada_por, completada, completada_por, completada_en, categoria (mascota / casa / plantas / coche / papeleo / otros), mascota_id, planta_id, tratamiento_id, vencimiento_id, rutina_id, cuidado_id, documento_id (estos cinco últimos marcan las tareas automáticas), repetir_cada, repetir_unidad (dias / semanas / meses / anios), repetir_desde (fecha / hecha), repetir_ancla y repetida_de (las tareas a mano que se repiten; ver abajo), preparativo_id (si es de unos preparativos de una plantilla), prestada_de (de quién era la tarea si otra persona la ha aceptado con «🙋 Hoy no puedo»; ver abajo)
+- **tareas**: id, hogar_id, titulo, descripcion, fecha_limite, responsable_id, creada_por, completada, completada_por, completada_en, categoria (mascota / casa / plantas / coche / papeleo / hijos / otros), hijo_id (solo si la categoría es `hijos`), salud (vacuna / revision / cita / medicacion: solo con hijo_id), vacuna (qué grupo del calendario es), repetir_hasta (el último día de lo que se repite: un antibiótico), mascota_id, planta_id, tratamiento_id, vencimiento_id, rutina_id, cuidado_id, documento_id (estos cinco últimos marcan las tareas automáticas), repetir_cada, repetir_unidad (dias / semanas / meses / anios), repetir_desde (fecha / hecha), repetir_ancla y repetida_de (las tareas a mano que se repiten; ver abajo), preparativo_id (si es de unos preparativos de una plantilla), prestada_de (de quién era la tarea si otra persona la ha aceptado con «🙋 Hoy no puedo»; ver abajo)
 - **vencimientos**: id, hogar_id, tipo (seguro / suscripcion), nombre, fecha_renovacion, frecuencia_meses (vacío = no se repite), importe, aviso_dias (vacío = sin aviso), responsable_id, notas, revisado_para, creada_por
 - **rutinas**: id, hogar_id, nombre, frecuencia_dias, fecha_ultima, responsable_id, turnos (si rota entre la gente del hogar), participantes (miembros.id que se turnan; vacío = todo el hogar), notas, creada_por
 - **lista_compra**: id, hogar_id, nombre, cantidad, comprado, anadido_por, comprado_por, comprado_en (quién añade y quién compra lo pone la base de datos)
@@ -244,6 +246,7 @@ Una app web (que se instala en el móvil como PWA) para que una pareja o un hoga
   - **Las reglas**, con lo ganado el mes anterior: 1) quien tiene reserva aparta su % en sus meses de verano; el resto del año pone lo que le queda en ella dividido entre los meses que faltan hasta el verano; 2) el resto de la casa, **en proporción a lo que ganó cada una**; si no llega, sale del **colchón y después de los ahorros** (en proporción a lo que tiene cada una); si una ganó 0, la otra cubre, sin deuda; 3) caprichos conjuntos: enteros si lo que entró cubre la casa y, si no, en la misma proporción (si no sobra bastante, de los ahorros); 4) a la hucha de cada una, su % de lo que ganó (solo de lo que le sobra: si no, ese mes no crece); 5) lo que sobra, al colchón hasta su objetivo (meses × gasto de casa) y luego a los ahorros de quien lo ganó.
   - **🎈 Tres huchas de caprichos** (`HuchasDinero.tsx`): la de cada una y la conjunta. Se acumulan mes a mes; al tocar una, «He gastado» y lo último apuntado (se puede quitar). Apuntar es opcional: lo que queda se corrige en los ajustes.
   - **💵 Efectivo de cada una**: una parte de sus ahorros (el resto, «en el banco»). «Entra» y «Sale» pasan de un sitio al otro sin cambiar el total. Si hay que tirar de los ahorros, primero se usa lo del banco.
+  - **Calculadora de gastos puntuales** (`RepartirGasto.tsx`; botón flotante encima del 🧠, **solo en esta pestaña**, con el dibujo hecho a mano porque no hay emoji de calculadora digital): cuánto pone cada una en un gasto, con la regla de la casa (`repartirGasto`: gasto × lo suyo ÷ lo de todas, al céntimo; en los meses de verano, sin lo apartado). Con el último mes completo (o uno de los 2 anteriores; si no hay ninguno, se ponen a mano), quién lo ha pagado → «Bea le pasa 19,61 € a Ana» y la cuenta explicada. Si nadie ganó nada, a partes iguales. **Solo calcula**: no guarda nada.
   - Un mes no cuenta hasta que están los números de todas. Si un mes se queda sin rellenar, no mueve nada (se puede completar en «Meses anteriores»). Los repartos van en euros enteros (`repartir`).
   - Si se empieza después del día 10, las cuentas empiezan el mes siguiente (o «Empezar ya con…»): lo ganado ya está en los ahorros de hoy.
   - **⚙️ Ajustes y resumen** (`#/dinero/ajustes`, `PantallaAjustesDinero.tsx`): gasto de casa, meses de colchón, caprichos, lo que hay de verdad en el colchón, los ahorros (y cuánto en efectivo), la hucha y la reserva de cada una, sus % y sus meses, los meses anteriores y «Probar el aviso».
@@ -258,6 +261,24 @@ Una app web (que se instala en el móvil como PWA) para que una pareja o un hoga
   - En **Tareas**, los grupos se pliegan: de entrada, abierto lo atrasado y los próximos 7 días; «Más adelante» y «Sin fecha», cerrados. «+ Nueva tarea» está en la cabecera.
   - **Las rutinas y las plantas no se mezclan con las tareas** (`esDeCasa`): se ven y se marcan en Casa; en Tareas solo hay un acceso abajo («Rutinas y plantas, en Casa · 2 para hoy»). Donde sale todo junto (Próximo, el día del calendario, La semana y «Hechas») van en su propio grupo, con su título (`ListaPorApartado`). Una tarea a mano de tipo «Casa» (llamar al fontanero) sí es una tarea.
   - En Planes, «Todos» enseña las categorías plegadas si hay más de 6 planes.
+
+## 🧒 Hijos (en marcha: entrega 1 de 5)
+
+**Las casas sin hijos no ven nada nuevo.** Se añaden uno o varios al crear el hogar (`HijosDelRegistro`) o en Ajustes (`TarjetaHijos`); entonces sale la baldosa «🧒 Hijos» en Casa (`SeccionHijos`), la categoría «Hijos» en las tareas y el filtro en el calendario. Todo en `src/lib/hijos.ts`.
+
+- ✅ **1. La base**: ficha `#/hijos/<id>` (`PantallaHijo`) con alergias y pediatra arriba y cuatro baldosas:
+  - **🩺 Salud** (`SeccionSaludHijo`): citas, revisiones, medicación (cada día hasta una fecha) y vacunas. **Son tareas normales** con `hijo_id` y `salud`: salen en el inicio, el calendario y los avisos como las demás.
+  - **💉 Vacunas** (`src/lib/vacunas.ts`): el calendario oficial del país del hogar, por edades (España 2027, Argentina 2026), con «📅 Apuntar el día» o «✓ Ya puestas». Siempre dice que es orientativo y enlaza la fuente. No cambiar las claves (están guardadas). **Revisar las tablas cada enero** en las páginas de los dos ministerios.
+  - **👕 Tallas**, con «Le hace falta…» → a la compra, con su talla y para quién es (`lista_compra.hijo_id`); **📏 Crece** (peso y altura, con gráfica); **📂 Papeles** (documentos con `hijo_id`).
+  - Su **cumpleaños** se apunta solo en las fechas especiales (`apuntar_cumple_del_hijo`) y solo se cambia desde su ficha.
+- ⏳ **2. 🎒 Cole y actividades**: horario y, cada semana (el domingo), quién lleva y recoge cada día.
+- ⏳ **3. 🍼 Diario del bebé**.
+- ⏳ **4. ⭐ Su propia pantalla**: con un enlace, sin email; tareas, horario y estrellas; un adulto confirma lo que marca. Nada de salud, dinero ni del resto de la casa.
+- ⏳ **5. 🔑 Hijos en el acceso temporal**: de entrada, nada; en cada acceso se elige qué hijos y qué partes.
+
+## 🌎 España y Argentina
+
+La app la usan también casas de Argentina. `src/lib/pais.ts` (`paisActual()`, `palabras()`): **todo lo nuevo tiene que valer para los dos países** (estaciones al revés, hora, moneda, palabras, trámites). Ya cambian las vacunas y las palabras de Hijos. Falta: la hora de los avisos y los días (`hoy_en_espana`, `Europe/Madrid`, `crons`), las estaciones de las plantas, la moneda, «Para ver» (plataformas de cada país) y las plantillas.
 
 ## Fuera del alcance por ahora
 - Pagos o suscripciones.

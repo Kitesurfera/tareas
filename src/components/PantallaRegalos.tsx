@@ -24,7 +24,7 @@ import {
   type PersonaRegalo,
   type TipoFecha,
 } from '../lib/regalos'
-import { volver } from '../lib/ruta'
+import { ir, volver } from '../lib/ruta'
 import type { Miembro } from '../lib/tipos'
 import { useMiembros } from '../lib/useMiembros'
 import { avisoError, botonPrincipal, botonSecundario, campo, estiloChip } from './estilos'
@@ -148,12 +148,20 @@ function Fechas({
                         🎁 Regalos para {nombre}
                       </button>
                     )}
-                    <button type="button" onClick={() => setEditando(f)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-stone-600 ring-1 ring-stone-200">
-                      ✏️ Editar
-                    </button>
-                    <button type="button" onClick={() => quitar(f)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-red-700 ring-1 ring-red-200">
-                      🗑️ Borrar
-                    </button>
+                    {f.hijo_id ? (
+                      <button type="button" onClick={() => ir(`/hijos/${f.hijo_id}`)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-stone-600 ring-1 ring-stone-200">
+                        🧒 Ver su ficha
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" onClick={() => setEditando(f)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-stone-600 ring-1 ring-stone-200">
+                          ✏️ Editar
+                        </button>
+                        <button type="button" onClick={() => quitar(f)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-red-700 ring-1 ring-red-200">
+                          🗑️ Borrar
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               )}

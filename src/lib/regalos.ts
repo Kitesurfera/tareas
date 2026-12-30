@@ -36,6 +36,8 @@ export type FechaEspecial = {
   anio: number | null
   persona_id: string | null
   miembro_id: string | null
+  // El cumpleaños de un hijo: sale solo de su ficha.
+  hijo_id?: string | null
   notas: string | null
   creado_en: string
 }

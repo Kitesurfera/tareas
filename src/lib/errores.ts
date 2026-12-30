@@ -47,6 +47,7 @@ const MENSAJES_PROPIOS = [
 const TRADUCCIONES: [string, string][] = [
   ['Payload too large', 'La foto es demasiado grande.'],
   ['mime type', 'Ese tipo de archivo no vale: elige una foto.'],
+  ['una_medida_por_dia', 'Ya hay algo apuntado ese día. Recarga la ficha para verlo.'],
   ['un_peso_por_dia', 'Ya hay un peso apuntado ese día. Recarga la ficha para verlo.'],
 ]
 

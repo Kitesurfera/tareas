@@ -6,6 +6,9 @@ type Props = {
   // De más antiguo a más nuevo. Al menos dos.
   pesos: Peso[]
   nombreMascota: string
+  // También vale para la altura de los hijos («de la altura», en cm).
+  que?: string
+  formato?: (n: number) => string
 }
 
 // Medidas de la gráfica (en píxeles).
@@ -27,7 +30,7 @@ function fechaEje(texto: string, largo: boolean): string {
 }
 
 // Gráfica de línea del peso. Toca (o pasa el ratón) para ver cada peso.
-export function GraficaPeso({ pesos, nombreMascota }: Props) {
+export function GraficaPeso({ pesos, nombreMascota, que = 'del peso', formato = (n) => formatoKg(n) }: Props) {
   const caja = useRef<HTMLDivElement>(null)
   const [ancho, setAncho] = useState(0)
   const [elegido, setElegido] = useState<number | null>(null)
@@ -47,7 +50,7 @@ export function GraficaPeso({ pesos, nombreMascota }: Props) {
   const marcas = marcasKg(Math.min(...kilos), Math.max(...kilos))
   const kgAbajo = marcas[0]
   const kgArriba = marcas[marcas.length - 1]
-  const textosEje = marcas.map((kg) => formatoKg(kg))
+  const textosEje = marcas.map((kg) => formato(kg))
   const izquierda = Math.max(...textosEje.map((t) => t.length)) * 6.2 + 10
   const diasTotales = Math.max(diasEntre(primero.fecha, ultimo.fecha), 1)
   const ejeLargo = diasTotales > 300
@@ -86,7 +89,7 @@ export function GraficaPeso({ pesos, nombreMascota }: Props) {
     setElegido(Math.min(Math.max(desde + paso, 0), puntos.length - 1))
   }
 
-  const resumen = `Gráfica del peso de ${nombreMascota}: de ${formatoKg(primero.kg)} el ${fechaCorta(primero.fecha)} a ${formatoKg(ultimo.kg)} el ${fechaCorta(ultimo.fecha)}. Usa las flechas para ver cada peso.`
+  const resumen = `Gráfica ${que} de ${nombreMascota}: de ${formato(primero.kg)} el ${fechaCorta(primero.fecha)} a ${formato(ultimo.kg)} el ${fechaCorta(ultimo.fecha)}. Usa las flechas para ver cada uno.`
 
   return (
     <div ref={caja} className="relative">
@@ -151,7 +154,7 @@ export function GraficaPeso({ pesos, nombreMascota }: Props) {
 
       {/* Lo que dice el punto elegido */}
       <div role="status" aria-live="polite" className="sr-only">
-        {actual ? `${formatoKg(actual.peso.kg)}, ${fechaCorta(actual.peso.fecha)}` : ''}
+        {actual ? `${formato(actual.peso.kg)}, ${fechaCorta(actual.peso.fecha)}` : ''}
       </div>
       {actual && (
         <div
@@ -164,7 +167,7 @@ export function GraficaPeso({ pesos, nombreMascota }: Props) {
           }}
         >
           <p className="text-sm font-semibold whitespace-nowrap text-stone-900">
-            {formatoKg(actual.peso.kg)}
+            {formato(actual.peso.kg)}
           </p>
           <p className="text-xs whitespace-nowrap text-stone-500">{fechaCorta(actual.peso.fecha)}</p>
         </div>

@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { cuandoToca, diasHasta } from '../lib/fechas'
+import { infoSalud } from '../lib/hijos'
 import { ir } from '../lib/ruta'
 import { infoCategoria, rutaDeOrigen, type Tarea } from '../lib/tipos'
 import { Encargada, Etiqueta } from './Piezas'
 import { cadaCuanto, repeticionDe } from '../lib/repetir'
+import { diaMes } from '../lib/viajes'
 
 type Props = {
   tarea: Tarea
@@ -15,6 +17,7 @@ type Props = {
   notaViaje?: string | null
   // «🙋 Hoy no puedo»: de quién era (esta vez la hace otra persona).
   nombrePrestadaDe?: string | null
+  // De qué mascota o de qué hijo es.
   nombreMascota: string | null
   nombreQuienLaHizo?: string | null
   // Otro icono en vez del de la categoría (el calendario usa uno por tipo).
@@ -87,7 +90,7 @@ export function FilaTarea({
               )
             )}
             <span>
-              <span aria-hidden="true">{dibujo ?? categoria.dibujo}</span> {nombreMascota ?? categoria.texto}
+              <span aria-hidden="true">{dibujo ?? (tarea.salud ? infoSalud(tarea.salud).dibujo : categoria.dibujo)}</span> {nombreMascota ?? categoria.texto}
             </span>
             {nombrePrestadaDe && (
               <Etiqueta className="bg-coral-suave text-coral-tinta">
@@ -97,6 +100,7 @@ export function FilaTarea({
             {repeticion && !tarea.completada && (
               <span>
                 <span aria-hidden="true">🔁</span> {cadaCuanto(repeticion.cada, repeticion.unidad)}
+                {repeticion.hasta && ` hasta el ${diaMes(repeticion.hasta)}`}
               </span>
             )}
             {!tarea.completada && !nombreResponsable && <span>· Sin responsable</span>}

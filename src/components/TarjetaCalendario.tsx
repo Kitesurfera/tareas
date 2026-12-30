@@ -109,7 +109,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
   // En el móvil empieza por la semana, que se entiende de un vistazo; en el ordenador, por el mes.
   const ordenador = useEsOrdenador()
   const [vista, setVista] = useState<Vista>(() => leerPreferencia('tareas.calendario.vista', ['mes', 'semana'], ordenador ? 'mes' : 'semana'))
-  const [filtro, setFiltro] = useState<Filtro>(() =>
+  const [filtroGuardado, setFiltro] = useState<Filtro>(() =>
     leerPreferencia('tareas.calendario.filtro', FILTROS.map((f) => f.valor), 'todas'),
   )
   const [verFiltros, setVerFiltros] = useState(false)
@@ -119,6 +119,9 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
   const { datos, error: errorCarga, recargar } = useDatosCalendario()
   const { miembros } = useMiembros()
   const nombres = useNombres(miUserId)
+  // El filtro «Hijos» solo está si hay alguno.
+  const sinHijos = !nombres.hijos?.length
+  const filtro: Filtro = filtroGuardado === 'hijos' && sinHijos ? 'todas' : filtroGuardado
   const acciones = useAccionesTarea(recargar)
 
   const { desde, hasta, dias } = rangoDeLaVista(vista, fecha)
@@ -243,7 +246,7 @@ export function TarjetaCalendario({ miUserId }: { miUserId: string }) {
         role="group"
         aria-label="Qué se ve"
       >
-        {FILTROS.map((f) => (
+        {FILTROS.filter((f) => f.valor !== 'hijos' || !sinHijos).map((f) => (
           <button
             key={f.valor}
             type="button"
